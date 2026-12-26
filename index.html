@@ -116,6 +116,7 @@ html,body{overflow-x:hidden!important;max-width:100%;overscroll-behavior-x:none;
 #mnote:empty{display:none}input[type=file]{display:none!important}
 #cloudbtn,#invbtn{display:inline-block;margin:6px 4px 12px}
 
+.mc .pbad.on{background:#d33!important}
 /* cartes agrandies, revenu et valeur en bas */
 .mg{gap:10px!important}.mc{display:flex;flex-direction:column;padding:6px!important;border-width:4px;border-radius:20px;background:linear-gradient(160deg,#1d4580,#0b1c3b);box-shadow:0 6px 16px #0007;box-sizing:border-box}
 .mc.back{display:flex;justify-content:space-between}
@@ -487,6 +488,21 @@ let cg=CATS[0],pg=0,races={},busyR={},errR={};
 window.setCat=i=>{cg=CATS[i];pg=0;werr=false;show()};
 window.goPage=p=>{pg=p;show()};
 window.races2=g=>{errR[g]=0;busyR[g]=1;loadBreeds(g).then(l=>races[g]=l).catch(()=>errR[g]=1).then(()=>{busyR[g]=0;show()})};
+// ---------- vérification des photos : lien du jeu + ?photos, n'ajoute aucune carte ----------
+const PK="animaliaPhotos",PB="animaliaPhotosNon";let PM=false,bad={},pf="";
+try{if(new URLSearchParams(location.search).has("photos")){localStorage.setItem(PK,"1");history.replaceState(null,"",location.pathname)}PM=localStorage.getItem(PK)=="1";bad=JSON.parse(localStorage.getItem(PB))||{}}catch(e){}
+let shownList=[];const keepBad=()=>{try{localStorage.setItem(PB,JSON.stringify(bad))}catch(e){}};
+const fixedN=()=>Object.keys(S.fixed||{});
+window.photoOff=()=>{PM=false;try{localStorage.removeItem(PK)}catch(e){}show()};
+window.photoF=v=>{pf=v;pg=0;show()};
+window.photoSee=k=>{const e=shownList[k];if(e)detail(/^a\d/.test(e.id)?make(BASE[+e.id.slice(1)],+e.id.slice(1)):{...e,g:e.g||cg,by:e.by||"iNaturalist"},-1)};
+window.photoBad=(ev,k)=>{ev.stopPropagation();const e=shownList[k];if(!e)return;if(bad[e.n])delete bad[e.n];else bad[e.n]={g:cg,u:e.img||""};keepBad();const b=ev.currentTarget;b.classList.toggle("on",!!bad[e.n]);b.textContent=bad[e.n]?"👎":"👍";const c=$("pcount");if(c)c.textContent=photoCount()};
+const photoCount=()=>`${Object.keys(bad).length} photo(s) signalée(s) · ${fixedN().length} remplacée(s)`;
+const photoText=()=>"PHOTOS ANIMALIA\nÀ changer :\n"+(Object.entries(bad).filter(([n])=>!(S.fixed||{})[n]).map(([n,x])=>`${n} | ${x.g} | ${x.u}`).join("\n")||"(aucune)")+"\nRemplacées :\n"+(Object.entries(S.fixed||{}).map(([n,u])=>`${n} => ${u}`).join("\n")||"(aucune)");
+window.photoCopy=async()=>{const t=photoText();let ok=false;try{await navigator.clipboard.writeText(t);ok=true}catch(e){}const d=$("dlg");d.innerHTML=`<h2>${ok?"Liste copiée !":"Copie cette liste"}</h2><textarea readonly rows="10" style="width:100%;box-sizing:border-box;font-size:13px">${esc(t)}</textarea><button onclick="dlg.close()">Fermer</button>`;if(!d.open)d.showModal()};
+const photoCard=(e,k)=>`<div class="mc r${e.r}" onclick="photoSee(${k})">${e.img?`<img src="${esc(e.img)}" alt="" loading="lazy">`:`<div class="ph">🐾</div>`}<button class="favmark pbad ${bad[e.n]?"on":""}" aria-label="Signaler la photo" onclick="photoBad(event,${k})">${bad[e.n]?"👎":"👍"}</button><b>${esc(e.n)}</b><small>${R[e.r][0]}</small></div>`;
+const photoBar=()=>`<div class="tro"><b>📷 Vérification des photos</b><p><small>Toutes les cartes sont visibles ici, mais elles ne sont pas ajoutées à ta collection. Touche 👍 pour signaler une mauvaise photo. Touche une carte pour la voir en grand et choisir une autre photo.</small></p><div class="chips">${[["","Toutes"],["non","Sans photo"],["bad","Signalées"]].map(([v,t])=>`<button class="${pf==v?"on":""}" onclick="photoF('${v}')">${t}</button>`).join("")}</div><p id="pcount">${photoCount()}</p><button onclick="photoCopy()">📋 Copier la liste</button> <button class="alt" onclick="photoOff()">Quitter</button></div>`;
+if(PM)setTimeout(()=>{tab=2;sub[2]="Catalogue";show()},0);
 function catalog(){const gid=Object.keys(G).find(k=>G[k]==cg),own=new Map(S.own.map((c,i)=>[c.id,i]));let note="";
 let l=inGroup(cg).map(([x,i])=>({id:"a"+i,n:x[0],img:(S.ph||{})[x[0]]||"",r:x[1]}));
 if(gid=="chien"){if(races[gid])l=races[gid];else if(errR[gid])note=`<p>Races indisponibles.</p><button onclick="races2('${gid}')">Réessayer</button>`;else{if(!busyR[gid])setTimeout(()=>races2(gid),0);note="<p>Chargement des races…</p>"}}
@@ -494,9 +510,10 @@ else if(window.XG&&XG[cg]){const x=XG[cg]();note=x.note;const seen=new Set(l.map
 else if(/^\d+$/.test(gid||"")){if(WL[gid]){const seen=new Set(l.map(e=>e.n.toLowerCase())),w=WL[gid];l=l.concat(w.map((x,i)=>({id:x[0],n:x[1],img:x[2]?full(x[2]):"",r:rk(i,w.length)})).filter(e=>e.img).filter(e=>!seen.has(e.n.toLowerCase())))}
 else if(werr)note=`<p>Liste mondiale indisponible.</p><button onclick="werr=false;show()">Réessayer</button>`;else{wg=gid;if(!wl)setTimeout(loadWorld,0);note="<p>Chargement de toutes les espèces…</p>"}}
 const found=l.filter(e=>own.has(e.id)).length;
-let v=l.filter(e=>sm(e.n)&&(F.r===""||e.r==F.r)&&!(O().hide&&!own.has(e.id)));if(O().sort=="a")v.sort((a,b)=>a.n.localeCompare(b.n,"fr"));
-const max=Math.max(1,Math.ceil(v.length/60));pg=Math.min(pg,max-1);
-return `<div class="chips" style="flex-wrap:wrap">${CATS.map((c,i)=>`<button class="${c==cg?"on":""}" onclick="setCat(${i})">${c}</button>`).join("")}</div><h3>${cg} : ${found} / ${l.length}</h3>${note}`+grid2(v.slice(pg*60,pg*60+60).map(e=>own.has(e.id)?mini(S.own[own.get(e.id)],own.get(e.id)):`<div class="mc back r${e.r}"><img class="bk" src="${document.querySelector?.("h1.logo img")?.src||""}" alt="Animalia"><div><i>?</i></div><small>${"★".repeat(e.r+1)}</small></div>`).join(""))+(max>1?`<button onclick="goPage(${(pg+max-1)%max})">◀</button> Page ${pg+1} / ${max} <button onclick="goPage(${(pg+1)%max})">▶</button>`:"")}
+if(PM)l=l.map(e=>(S.fixed||{})[e.n]?{...e,img:S.fixed[e.n]}:e);
+let v=l.filter(e=>sm(e.n)&&(F.r===""||e.r==F.r)&&!(!PM&&O().hide&&!own.has(e.id))&&(!PM||!pf||(pf=="non"?!e.img:bad[e.n])));if(O().sort=="a")v.sort((a,b)=>a.n.localeCompare(b.n,"fr"));
+const max=Math.max(1,Math.ceil(v.length/60));pg=Math.min(pg,max-1);if(PM)shownList=v.slice(pg*60,pg*60+60);
+return (PM?photoBar():"")+`<div class="chips" style="flex-wrap:wrap">${CATS.map((c,i)=>`<button class="${c==cg?"on":""}" onclick="setCat(${i})">${c}</button>`).join("")}</div><h3>${cg} : ${PM?v.length+" photo(s)":found+" / "+l.length}</h3>${note}`+grid2(PM?shownList.map(photoCard).join("")||"<p>Rien ici.</p>":v.slice(pg*60,pg*60+60).map(e=>own.has(e.id)?mini(S.own[own.get(e.id)],own.get(e.id)):`<div class="mc back r${e.r}"><img class="bk" src="${document.querySelector?.("h1.logo img")?.src||""}" alt="Animalia"><div><i>?</i></div><small>${"★".repeat(e.r+1)}</small></div>`).join(""))+(max>1?`<button onclick="goPage(${(pg+max-1)%max})">◀</button> Page ${pg+1} / ${max} <button onclick="goPage(${(pg+1)%max})">▶</button>`:"")}
 const before=show;
 show=function(){if(sub[2]=="Album")sub[2]="Catalogue";before();if(tab==2&&sub[2]!="Globe"){$("view").innerHTML=tabs2(["Cartes","Catalogue","Globe"])+toolbar()+(sub[2]=="Catalogue"?catalog():cartes());timer()}};
 })();
