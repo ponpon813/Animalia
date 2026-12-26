@@ -683,6 +683,33 @@ for(const g of Object.keys(QUOTA)){if(!G[g])continue;try{await group(g)}catch(e)
 </script>
 <script>
 (()=>{
+// tirage : la rareté d'abord (chances affichées dans le Carnet), puis la catégorie, puis une carte surtout nouvelle
+const NEWP=.9,recent=[],memo={};
+function cards(cat){const g=G[cat],b=inGroup(g),w=QUOTA[cat]&&WL[cat]||[],x=window.XG&&XG[g]?XG[g]().list:[],d=breeds[cat]||[];
+const k=[b.length,w.length,x.length,d.length].join();if(memo[cat]?.k===k)return memo[cat].t;
+const t=[[],[],[],[],[]],names=new Set(b.map(([e])=>norm(e[0])));
+b.forEach(([e,i])=>t[e[1]].push({id:"a"+i,i,x:e}));
+w.forEach((e,i)=>{if(e[2]&&!names.has(norm(e[1])))t[rk(i,w.length)].push({id:e[0],n:e[1],img:full(e[2]),r:rk(i,w.length),by:"iNaturalist",s:"",obs:e[3]})});
+x.concat(d).forEach(e=>{if(e.img&&!names.has(norm(e.n)))t[e.r].push(e)});
+memo[cat]={k,t};return t}
+const any=l=>l[Math.floor(Math.random()*l.length)];
+draw=async function(f,cat){
+if(cat&&WD[cat]&&!breeds[cat])await loadBreeds(cat);
+let r=f;if(r==null){let v=Math.random()*100;r=0;while(r<4&&v>=R[r][3])v-=R[r++][3]}
+const cats=cat?[cat]:Object.keys(G).filter(k=>k!="1"),has=q=>cats.some(k=>cards(k)[q].length);
+// rareté absente de la catégorie : la plus proche, jamais une légendaire par accident
+if(!has(r)){const near=[0,1,2,3,4].filter(has).sort((a,b)=>(a==4)-(b==4)||Math.abs(a-r)-Math.abs(b-r)||a-b);if(!near.length)throw 0;r=near[0]}
+const own=new Set(S.own.map(c=>c.id)),choose=ok=>{const l=cats.map(k=>[k,cards(k)[r].filter(ok)]).filter(e=>e[1].length);if(!l.length)return null;
+const wt=e=>Math.sqrt(Math.min(60,e[1].length));let v=Math.random()*l.reduce((a,e)=>a+wt(e),0);const e=l.find(e=>(v-=wt(e))<0)||l[l.length-1];return[e[0],any(e[1])]};
+const [k,e]=(Math.random()<NEWP&&choose(c=>!own.has(c.id)&&!recent.includes(c.id)))||choose(c=>!recent.includes(c.id))||choose(()=>true);
+recent.push(e.id);if(recent.length>40)recent.shift();
+let c;if(e.x){if(!(S.ph||{})[e.x[0]])await Promise.race([photos([e.x[0]]).catch(()=>{}),new Promise(z=>setTimeout(z,900))]);c=make(e.x,e.i)}
+else c={...e,g:G[k],no:1+Math.floor(Math.random()*1000)};
+if(c.img)new Image().src=c.img;return c}
+})();
+</script>
+<script>
+(()=>{
 if("serviceWorker" in navigator)navigator.serviceWorker.getRegistrations().then(l=>l.forEach(r=>r.unregister())).catch(()=>{});
 if(window.caches)caches.keys().then(k=>k.filter(n=>n.startsWith("animalia-")).forEach(n=>caches.delete(n))).catch(()=>{});
 // auteur et licence sous la photo de chaque fiche
