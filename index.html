@@ -360,7 +360,7 @@ function restoreFile(input){const f=input.files&&input.files[0];if(!f)return;con
 let carnetView="favoris";
 function profile(){
  const fav=S.own.filter(c=>isFav(c)), unique=uniq(), copies=S.own.length-unique;
- const tabs=[["favoris","★ Favoris"],["defis","🎁 Collections"],["trophees","🏆 Trophées"],["stats","📊 Statistiques"],["save","💾 Sauvegarde"]];
+ const tabs=[["favoris","★ Favoris"],["defis","🎁 Collections"],["trophees","🏆 Trophées"],["stats","📊 Statistiques"]];
  const nav=`<div class="subtabs">${tabs.map(([id,label])=>`<button class="${carnetView===id?'on':''}" onclick="carnetView='${id}';show()">${label}</button>`).join("")}</div>`;
  let content="";
 
@@ -828,11 +828,19 @@ const session=(j,email)=>({access:j.access_token,refresh:j.refresh_token,until:D
 async function token(){if(Date.now()<C.until-60000)return C.access;
 try{const j=await api("/auth/v1/token?grant_type=refresh_token",{method:"POST",body:{refresh_token:C.refresh}});Object.assign(C,{access:j.access_token,refresh:j.refresh_token,until:Date.now()+(j.expires_in||3600)*1000});keep()}
 catch(e){if(e.status==400||e.status==401){C=null;keep()}throw e}return C.access}
-const remote=async()=>(await api("/rest/v1/saves?select=data,updated_at",{token:await token()}))[0]||null;
-async function upload(){const d=snap(),at=new Date().toISOString();
-const r=await api("/rest/v1/saves?on_conflict=user_id",{method:"POST",token:await token(),prefer:"resolution=merge-duplicates,return=representation",body:{user_id:C.uid,data:d,updated_at:at}});
-C.synced=r?.[0]?.updated_at||at;C.hash=hash(d);keep();conflict=null;status="Sauvegardé en ligne à "+new Date().toLocaleTimeString("fr",{hour:"2-digit",minute:"2-digit"})}
-function load(row){const photos={ph:S.ph,art:S.art,sci:S.sci};Object.keys(S).forEach(k=>delete S[k]);Object.assign(S,row.data,photos);save();C.synced=row.updated_at;C.hash=hash(snap());keep();location.reload()}
+// le serveur garde la partie et décide de tout : tirages, pièces, ventes. Le téléphone affiche.
+let filet=Promise.resolve(),lastC="",attente=null;
+function poser(s){if(!s)return false;const off=Date.now()-s.now,D=new Date().toDateString(),k=JSON.stringify([s.cartes,s.slots,s.fav]),ch=k!==lastC;lastC=k;
+Object.assign(S,{coins:s.coins,packs:s.packs,t:s.t+off,last:s.last+off,start:s.start+off,opened:s.opened,won:s.won,swaps:s.swaps,earned:s.earned,slots:s.slots,fav:s.fav,tr:s.tr,cr:s.cr,badges:s.badges,streak:s.streak,tuto:s.tuto,gift:s.cadeau?D:"",seen:1,v5:1,sales:[]});
+S.auto=s.auto||undefined;S.md={d:D,b:s.md?.b||[s.opened,s.won],got:s.md?.got||[]};S.pd={d:D,rare:s.pd?.rare||0,epic:s.pd?.epic||0};S.qz=s.qz;
+const own=[];for(const [a,[q,slot]] of Object.entries(s.cartes)){const i=+a,x=BASE[i];if(!x)continue;for(let n=0;n<q;n++){const c=make(x,i);c.no=1;if(slot!=null&&n<50)c.slot=slot;own.push(c)}}S.own=own;save();
+if(s.m?.length){news=s.m.join(" · ");note="";if(locked)attente=s.m;else announce(s.m)}return ch}
+async function jouer0(a,x){const j=await rpc("jeu",await token(),{p_a:a,p_x:x||{}}),ch=poser(j.s),r=j.r||{};r.change=ch;if(r.tuto){toast(`Étape ${r.tuto} réussie : +300 pièces`);if(r.tuto==3)setTimeout(tutoEnd,600)}return r}
+// une demande à la fois, dans l'ordre
+const jouer=(a,x)=>{const p=filet.then(()=>jouer0(a,x));filet=p.catch(()=>{});return p};
+const souci=e=>{if(!C)lock("form","Ta session a expiré, reconnecte-toi.");else if(offline(e))lock("error","Connexion internet requise pour jouer.");else toast(explain(e))};
+let encours=false;
+async function agir(a,x){if(encours||locked)return null;encours=true;try{return await jouer(a,x)}catch(e){souci(e);return null}finally{encours=false;show()}}
 const explain=e=>e.code=="PGRST205"||e.code=="42P01"?"La base n’est pas créée : refais l’étape 1 (SQL Editor).":e.code=="invalid_credentials"?"E-mail ou mot de passe incorrect.":e.code=="user_already_exists"?"Ce compte existe déjà : utilise « Se connecter ».":e.code=="weak_password"?"Mot de passe trop court ou trop simple.":e instanceof TypeError?"Pas de connexion internet.":e.message;
 const gate=document.createElement("dialog");gate.id="gate";document.body.append(gate);let locked=true,view_gate="";
 const offline=e=>e instanceof TypeError||e?.status>=500;
@@ -854,12 +862,8 @@ function unlock(){locked=false;view_gate="";if(gate.open)gate.close()}
 async function enter(){if(!C)return lock("form");
 if(S.owner&&S.owner!==C.uid){localStorage.removeItem("bestiaireMonde1");return location.reload()}
 S.owner=C.uid;lock("wait");
-try{const row=await remote();
-if(!row)await upload();
-else if(row.updated_at!==C.synced){if(!(S.own||[]).length||(C.synced&&hash(snap())===C.hash))return load(row);conflict=row}
-else if(hash(snap())!==C.hash)await upload();
-unlock();if(conflict)panel();else await welcome();refresh()}
-catch(e){if(!C)return lock("form","Ta session a expiré, reconnecte-toi.");lock("error",offline(e)?"Connexion internet requise pour jouer.":explain(e))}}
+try{await jouer("entrer");unlock();await welcome();refresh();show();if(attente){const m=attente;attente=null;announce(m)}setTimeout(()=>{fresh_=false},4000)}
+catch(e){if(!C)return lock("form","Ta session a expiré, reconnecte-toi.");lock("error",missing(e)?"Le jeu est en cours de mise à jour. Réessaie dans quelques minutes.":offline(e)?"Connexion internet requise pour jouer.":explain(e))}}
 gate.addEventListener("cancel",e=>e.preventDefault());
 gate.addEventListener("close",()=>{if(locked)gate.showModal()});
 document.addEventListener("keydown",e=>{if(locked&&e.key==="Escape")e.preventDefault()},true);
@@ -867,29 +871,17 @@ setInterval(()=>{if(locked&&!gate.open)gate.showModal()},250);
 new MutationObserver(()=>{if(locked&&$("dlg").open)$("dlg").close()}).observe($("dlg"),{attributes:true,attributeFilter:["open"]});
 window.addEventListener("offline",()=>lock("error","Connexion internet requise pour jouer."));
 window.addEventListener("online",()=>{if(locked)enter()});
-// compare le téléphone et le serveur sans jamais écraser l'un par l'autre sans demander
-async function sync(first){if(!C||working||conflict||locked)return false;working=true;
-try{const row=await remote();
-if(!row)await upload();
-else if(row.updated_at===C.synced){if(hash(snap())!==C.hash)await upload()}
-else if(C.synced&&hash(snap())===C.hash){if(first)load(row)}
-else{conflict=row;panel()}
-}catch(e){status=explain(e);if(!C)lock("form","Ta session a expiré, reconnecte-toi.");else if(offline(e))lock("error","Connexion internet requise pour jouer.");working=false;refresh();return false}working=false;refresh();return !conflict}
-const info=d=>`${(d.own||[]).length} carte(s), ${Math.floor(d.coins||0).toLocaleString("fr")} pièces`;
+async function sync(){if(!C||locked)return false;try{const r=await jouer("etat");if(r.change&&!$("dlg").open&&!document.activeElement?.matches?.("input,select,textarea"))show();return true}catch(e){if(!C||offline(e))souci(e);return false}}
 const isOpen=()=>$("dlg").open&&$("dlg").querySelector("[data-cloud]");
 const refresh=()=>{const s=$("dlg").querySelector("#cstat");if(s)s.textContent=status};
 function panel(){const d=$("dlg"),close=`<button class="alt" onclick="dlg.close()">Fermer</button>`;
 if(!C)return lock("form");
-if(conflict)d.innerHTML=`<h2 data-cloud>Quelle partie garder ?</h2><p><b>En ligne :</b> ${info(conflict.data)}<br><small>enregistrée le ${new Date(conflict.updated_at).toLocaleString("fr")}</small></p><p><b>Sur ce téléphone :</b> ${info(S)}</p><p><small>L’autre partie sera remplacée.</small></p><p id="cstat">${esc(status)}</p><button id="cweb">Garder celle en ligne</button> <button id="cloc">Garder ce téléphone</button> ${close}`;
-else d.innerHTML=`<h2 data-cloud>☁️ Mon compte</h2><p><b>${esc(pseudo||"")}</b><br>${esc(C.email)}</p><p id="cstat">${esc(status||"Connecté.")}</p><button id="cnow">Sauvegarder maintenant</button> <button id="cout">Se déconnecter</button> <button id="cdel">Supprimer ma partie</button> ${close}`;
+d.innerHTML=`<h2 data-cloud>☁️ Mon compte</h2><p><b>${esc(pseudo||"")}</b><br>${esc(C.email)}</p><p id="cstat">${esc(status||"Ta partie est enregistrée en direct.")}</p><button id="cout">Se déconnecter</button> <button id="cdel">Supprimer ma partie</button> ${close}`;
 if(!d.open)d.showModal();
 const on=(id,fn)=>{const b=d.querySelector("#"+id);if(b)b.onclick=async()=>{b.disabled=true;try{await fn()}catch(e){status=explain(e);refresh()}b.disabled=false}};
-on("cweb",()=>load(conflict));
-on("cloc",async()=>{await upload();panel()});
-on("cnow",async()=>{await sync();panel()});
 const leave=()=>{C=null;conflict=null;status="";keep();try{localStorage.removeItem("bestiaireMonde1")}catch(e){}location.reload()};
-on("cout",async()=>{await upload();try{await api("/auth/v1/logout?scope=local",{method:"POST",token:await token()})}catch(e){}leave()});
-on("cdel",async()=>{if(!confirm("Supprimer définitivement ta sauvegarde en ligne et la partie de ce téléphone ?"))return;await api("/rest/v1/saves?user_id=eq."+C.uid,{method:"DELETE",token:await token()});leave()})}
+on("cout",async()=>{try{await api("/auth/v1/logout?scope=local",{method:"POST",token:await token()})}catch(e){}leave()});
+on("cdel",async()=>{if(!confirm("Supprimer définitivement toute ta partie : cartes, pièces et récompenses ?"))return;await jouer("effacer");leave()})}
 window.cloudPanel=panel;
 // ---------- parrainage ----------
 const REF="animaliaParrain";
@@ -927,24 +919,7 @@ const img=String(c.img||"");const o={id,n:txt(c.n),img:/^https:\/\/[^\s<>"'`\\]+
 let collecting=false,news="",houseReady=true;
 // les cartes de la maison arrivent sans photo : le jeu met la sienne
 const hcard=c=>{const k=clean(c);if(k&&!k.img)k.img=(S.ph||{})[k.n]||"";return k};
-async function collect(){if(collecting||locked||!marketReady)return;collecting=true;
-try{const t=await token(),rows=await api("/rest/v1/deliveries?select=*&order=id",{token:t});
-let gifts=[];if(houseReady)try{gifts=await api("/rest/v1/house_deliveries?select=id,kind,coins,cards&order=id",{token:t})}catch(e){if(missing(e))houseReady=false;else throw e}
-let moves=[];if(autoReady)try{moves=await api("/rest/v1/auto_moves?select=id,card,price,fee&order=id",{token:t})}catch(e){if(missing(e))autoReady=false;else throw e}
-if(rows.length||gifts.length||moves.length){S.got=S.got||[];const msg=[];
-for(const d of rows){if(S.got.includes(d.id))continue;const coins=Math.max(0,Math.floor(+d.coins)||0),c=clean(d.card);
-if(coins){S.coins+=coins;msg.push(d.kind=="referral"?`Parrainage : +${nf(coins)} pièces`:d.kind=="sale"?`🔨 Carte vendue : +${nf(coins)} pièces`:`On a surenchéri sur toi : ${nf(coins)} pièces rendues`)}
-if(c){S.own.push(c);if(d.kind=="won")S.won=(S.won||0)+1;if(d.kind=="trade")S.swaps=(S.swaps||0)+1;msg.push(`${d.kind=="won"?"Enchère gagnée":d.kind=="trade"?"Troc réussi":"Carte rendue"} : ${c.n}`)}
-S.got.push(d.id)}
-for(const d of gifts){const k="h"+d.id;if(S.got.includes(k))continue;const coins=Math.max(0,Math.floor(+d.coins)||0),l=(d.cards||[]).map(hcard).filter(Boolean);
-if(coins){S.coins+=coins;msg.push(/^prize/.test(d.kind)?`🏆 ${d.kind.slice(5)=="1"?"1er":d.kind.slice(5)+"e"} du classement de la semaine : +${nf(coins)} pièces`:`On a surenchéri sur toi : ${nf(coins)} pièces rendues`)}
-if(l.length){S.own.push(...l);S.won=(S.won||0)+1;msg.push(`Enchère gagnée : ${l.every(c=>c.id==l[0].id)?(l.length>1?l.length+" × ":"")+l[0].n:l.length+" cartes"}`)}
-S.got.push(k)}
-for(const d of moves){const k="m"+d.id;if(S.got.includes(k))continue;const c=d.card||{},same=S.own.filter(x=>String(x.id)===String(c.id)||norm(x.n)==norm(c.n)),x=same.find(x=>x.slot==null&&x.no==c.no)||same.find(x=>x.slot==null)||same[0];
-if(x)S.own.splice(S.own.indexOf(x),1);S.coins=Math.max(0,S.coins-Math.max(0,Math.floor(+d.fee)||0));msg.push(`🤖 Mis en vente : ${c.n}, ${nf(d.price)} pièces`);S.got.push(k)}
-S.got=S.got.slice(-300);save();
-if(await sync()){const del=(tb,l)=>l.length&&api(`/rest/v1/${tb}?id=in.(${l.map(r=>+r.id).join(",")})`,{method:"DELETE",token:t});await del("deliveries",rows);await del("house_deliveries",gifts);await del("auto_moves",moves);if(msg.length){news=msg.join(" · ");note="";announce(msg);show()}}}
-}catch(e){}collecting=false}
+async function collect(){await sync()}
 // ---------- onglet Troc / Enchères ----------
 let view="Enchères",lots=[],offers=[],loaded=false,loadedAt=0,note="",q="",open=false;
 let house={lots:[],sold:[],cote:{},nouveau:false};
@@ -953,10 +928,7 @@ const FS={};for(const k of["","V"]){FS[k]={...F0,rar:[]};try{Object.assign(FS[k]
 let F=FS[""];const fk=()=>view=="Vendre"?"V":"";
 const TAX=()=>houseReady?7:5,fee=p=>houseReady?Math.max(1,Math.ceil(p*.01)):0;
 async function fetchMarket(force){if(locked||!marketReady||(!force&&Date.now()-loadedAt<5000))return;loadedAt=Date.now();
-try{const t=await token();await api("/rest/v1/rpc/settle_auctions",{method:"POST",token:t,body:{}});
-if(houseReady)try{house=await rpc("house_market",t,{})}catch(e){if(missing(e))houseReady=false;else throw e}
-await collect();
-[lots,offers]=await Promise.all([api("/rest/v1/listings?select=*,who:profiles!listings_seller_fkey(pseudo),top:profiles!listings_bidder_fkey(pseudo)&done=eq.false&order=ends_at&limit=200",{token:t}),api("/rest/v1/offers?select=*,who:profiles!offers_owner_fkey(pseudo)&done=eq.false&order=id.desc&limit=200",{token:t})]);loaded=true}
+try{const m=await rpc("marche",await token(),{});house=m.maison;lots=m.ventes;offers=m.trocs;loaded=true}
 catch(e){note=explain(e)}draw_market()}
 const minBid=l=>l.bid==null?l.price:l.bid+Math.max(5,Math.ceil(l.bid*.1));
 const left=iso=>{const m=Math.max(0,Math.round((new Date(iso)-Date.now())/6e4));return m>=60?`${Math.floor(m/60)} h ${m%60} min`:m?`${m} min`:"termine"};
@@ -966,7 +938,7 @@ const cote=c=>house.cote?.[c.id],ROLE=n=>n>=10?"🥇 Maître":n>=5?"🥈 Gardien
 const row=(c,text,btn,o={})=>`<div class="lot r${c.r}">${o.see?`<span class="pics" data-see="${o.see}">${pic(c)}${o.qty>1?`<i>×${o.qty}</i>`:""}</span>`:pic(c)}<div ${o.see?`data-see="${o.see}"`:""}>${o.tag||""}<b>${o.name||esc(c.n)}</b><small>${R[c.r][0]} · ${esc(c.g)}</small>${text}</div>${btn}</div>`;
 // une enchère, de la maison ou d'un joueur, sous la même forme
 const fromHouse=l=>{const cs=l.cards.map(hcard).filter(Boolean);return cs.length?{h:1,id:l.id,cs,c:cs.reduce((a,b)=>b.r>a.r?b:a),qty:cs.length,kind:l.kind,price:l.price,bid:l.bid,bids:l.bids,lead:l.lead,top:l.top,who:"Animalia",ends:l.ends_at,day:l.day_lot,nb:l.newbies,at:l.starts_at}:null};
-const fromPlayer=l=>{const c=clean(l.card);return c&&{h:0,id:l.id,cs:[c],c,qty:1,kind:"carte",price:l.price,bid:l.bid,lead:l.bidder==C.uid,me:l.seller==C.uid,top:l.top?.pseudo,who:l.who?.pseudo||"?",ends:l.ends_at,at:l.created_at||""}};
+const fromPlayer=l=>{const c=clean(l.card);return c&&{h:0,id:l.id,cs:[c],c,qty:1,kind:"carte",price:l.price,bid:l.bid,lead:l.lead,me:l.me,top:l.top?.pseudo,who:l.who?.pseudo||"?",ends:l.ends_at,at:l.created_at||""}};
 const all=()=>[...(house.lots||[]).map(fromHouse),...lots.map(fromPlayer)].filter(x=>x&&new Date(x.ends)>Date.now());
 const ref=x=>(x.h?"h":"p")+x.id,find=k=>all().find(x=>ref(x)==k);
 const name=x=>x.kind=="varie"?`Lot de ${x.qty} : ${esc(x.c.g)}`:(x.qty>1?x.qty+" × ":"")+esc(x.c.n);
@@ -982,7 +954,7 @@ function lotRow(x){const m=minBid(x),k=ref(x),ct=x.qty==1&&cote(x.c),shut=x.nb&&
 const tag=(x.day?`<em class="tg day">⭐ Carte du jour</em>`:"")+(x.nb?`<em class="tg new">🌱 Nouveaux joueurs</em>`:"")+(x.kind=="pile"&&ROLE(x.qty)?`<em class="tg">${ROLE(x.qty)}</em>`:"");
 return row(x.c,`<small>${x.me?"Ta vente":"par "+esc(x.who)} · ⏳ ${left(x.ends)}</small><small>${x.bid==null?"Départ "+nf(x.price):"Mise "+nf(x.bid)+" · "+(x.lead?"tu es en tête":esc(x.top||"?"))}${ct?` · Cote ${nf(ct)}`:""}</small>`,
 x.me?(x.bid==null?`<button data-do="unsell" data-id="${+x.id}">Retirer</button>`:""):x.lead?`<span class="lead">🏆</span>`:`<button data-do="bid" data-id="${k}" ${m>S.coins||shut?"disabled":""}>${shut?"Réservé":"Miser<br>"+nf(m)}</button>`,{see:k,qty:x.qty,name:name(x),tag})}
-function offerRow({o,c}){const me=o.owner==C.uid,have=mine(o.want),w=wantCard(o);
+function offerRow({o,c}){const me=o.me,have=mine(o.want),w=wantCard(o);
 return row(c,`<small>${me?"Ton offre":"par "+esc(o.who?.pseudo||"?")} · +${nf(daily(c))} / jour</small><small>contre : <b>${esc(o.want)}</b>${w?" ("+R[w[1]][0]+")":""}</small>`,me?`<button data-do="unoffer" data-id="${+o.id}">Retirer</button>`:`<button data-do="accept" data-id="${+o.id}" ${have?"":"disabled"}>${have?"Échanger":"Tu ne l’as pas"}</button>`)}
 const offs=()=>offers.map(o=>({o,c:clean(o.card)})).filter(x=>x.c);
 const count=(n,t,w)=>`<p class="cnt">${n==t?t+" "+w+(t>1?"s":""):n+" sur "+t+" "+w+(t>1?"s":"")}</p>`;
@@ -993,10 +965,10 @@ const top=houseReady?"":"<p>Les enchères d’Animalia ne sont pas encore activ�
 if(!t.length)return top+"<p>Aucune enchère pour le moment. Mets une carte en vente dans l’onglet Vendre !</p>";if(!l.length)return top+nothing;
 const d=F.sort=="fin"?l.filter(x=>x.day):[],o=l.filter(x=>!d.includes(x));
 return top+count(l.length,t.length,"enchère")+(d.length?`<h3>⭐ Cartes du jour, jusqu’à ${new Date(d[0].ends).toLocaleTimeString("fr",{hour:"numeric",minute:"2-digit"})}</h3>`+d.map(lotRow).join("")+(o.length?"<h3>Toutes les enchères</h3>":""):"")+o.map(lotRow).join("")}
-if(view=="Troc"){const t=offs().filter(x=>x.o.owner!=C.uid),l=t.filter(okOffer).sort((TSORT[F.tsort]||TSORT.recent)[1]);
+if(view=="Troc"){const t=offs().filter(x=>!x.o.me),l=t.filter(okOffer).sort((TSORT[F.tsort]||TSORT.recent)[1]);
 return!t.length?"<p>Aucune offre pour le moment. Propose un échange !</p>":l.length?count(l.length,t.length,"offre")+l.map(offerRow).join(""):nothing}
 if(view=="Vendus")return(house.sold||[]).map(l=>{const x=fromHouse({...l,price:l.bid});return x?row(x.c,`<small>Gagné par ${esc(l.top||"?")}</small><small><b>${nf(l.bid)} pièces</b> · ${l.bids} mise${l.bids>1?"s":""} · ${new Date(l.ends_at).toLocaleDateString("fr",{day:"numeric",month:"short"})}</small>`,"",{name:name(x)}):""}).join("")||"<p>Aucune enchère d’Animalia n’a encore été remportée.</p>";
-return(all().filter(x=>x.me||x.lead).map(lotRow).join("")+offs().filter(x=>x.o.owner==C.uid).map(offerRow).join(""))||"<p>Tu n’as rien en cours.</p>"}
+return(all().filter(x=>x.me||x.lead).map(lotRow).join("")+offs().filter(x=>x.o.me).map(offerRow).join(""))||"<p>Tu n’as rien en cours.</p>"}
 function draw_market(){const box=$("mlist");if(tab!=3||!box||box.contains(document.activeElement)&&document.activeElement.matches("input,select"))return;box.innerHTML=listHtml();$("mnote").textContent=note||news;const b=$("fbtn");if(b)b.textContent=fLabel()}
 // ---------- panneau de filtres ----------
 const used=()=>(view=="Vendre"?["cat","two","nopen","nofav","miss"]:view=="Troc"?["cat","have","wr","can","slot"]:["cat","have","src","time","min","max","budget","nobid","lead","slot"]).filter(k=>F[k]!==F0[k]).length+(F.rar.length?1:0);
@@ -1017,9 +989,9 @@ ${view=="Troc"?`<button class="big" data-do="offer">🤝 Proposer un échange</b
 ${["Enchères","Vendre","Troc"].includes(view)?filters():""}
 <p id="mnote">${esc(note||news)}</p><div id="mlist">${listHtml()}</div></div>`}
 // une action = d’abord le serveur, puis la partie sur le téléphone, puis la sauvegarde
-async function act(fn,done){if(!await sync()){note="Connexion impossible, réessaie.";return draw_market()}
-try{await fn(await token());done?.();save();await sync();note="C’est fait !"}catch(e){note=explain(e)}
+async function act(fn,done){try{await fn();done?.();note="C’est fait !"}catch(e){note=missing(e)?"Le jeu est en cours de mise à jour.":explain(e)}
 if($("dlg").open)$("dlg").close();show();await fetchMarket(true)}
+const num=c=>+String(c.id).slice(1);
 const rpc=(name,t,body)=>api("/rest/v1/rpc/"+name,{method:"POST",token:t,body});
 const takeCard=c=>{const i=S.own.indexOf(c);if(i>=0)S.own.splice(i,1)};
 const payload=c=>{const {slot,...x}=c;return clean(x)};
@@ -1048,10 +1020,10 @@ const sellSum=()=>{const v=Math.floor(+sf.price);return v>0?`Frais de mise en ve
 const sellBox=e=>`<div class="sbox"><div class="fgrid"><label>Prix de départ<input data-s="price" type="number" inputmode="numeric" min="1" placeholder="Ton prix" value="${esc(sf.price)}"></label><label>Durée<select data-s="h">${[1,12,24].map(n=>`<option value="${n}" ${sf.h==n?"selected":""}>${n} heure${n>1?"s":""}</option>`).join("")}</select></label></div><p class="cnt" id="ssum">${sellSum()}</p>${e.c.slot!=null?`<p class="cnt">⚠️ Cet exemplaire est en enclos : il en sortira.</p>`:""}<button class="big" data-do="sellgo">Mettre en vente</button></div>`;
 async function sellGo(){if(!sf)return;const e=stacks().find(e=>e.k===sf.k),price=Math.floor(+sf.price),h=+sf.h;if(!e||isFav(e.c)){sf=null;return draw_market()}
 const say=t=>{$("ssum").textContent=t};if(!(price>0))return say("Écris d’abord ton prix de départ.");const f=fee(price);if(f>S.coins)return say(`Il faut ${nf(f)} pièces pour la mise en vente.`);
-document.activeElement?.blur?.();const c=e.c;let ok=false;await act(t=>rpc("create_listing",t,{p_card:payload(c),p_price:price,p_hours:h}),()=>{takeCard(c);S.coins-=f;ok=true;sf=null});
+document.activeElement?.blur?.();const c=e.c;let ok=false;await act(()=>jouer("vente",{a:num(c),prix:price,h}),()=>{ok=true;sf=null});
 if(ok){note=`✅ ${c.n} est en vente à ${nf(price)} pièces.`;draw_market()}}
 function offerForm(c){const d=$("dlg");d.innerHTML=`<h2>Échanger ${esc(c.n)}</h2><p>Quel animal veux-tu en échange ?</p><input id="ow" list="names" placeholder="Nom de l’animal" maxlength="80"><datalist id="names">${BASE.filter(x=>x[6]!="retiré").map(x=>`<option value="${esc(x[0])}">`).join("")}</datalist><button id="go">Publier l’offre</button> <button class="alt" onclick="dlg.close()">Annuler</button>`;
-press(d,"go",async()=>{let want=d.querySelector("#ow").value.trim();if(want.length<2)return;want=BASE.find(x=>norm(x[0])==norm(want))?.[0]||want;if(!S.own.includes(c)){d.close();note="Cette carte vient d’être mise en vente.";return show()}view="Mes annonces";await act(t=>rpc("create_offer",t,{p_card:payload(c),p_want:want}),()=>takeCard(c))})}
+press(d,"go",async()=>{let want=d.querySelector("#ow").value.trim();if(want.length<2)return;const w=BASE.findIndex(x=>x[6]!="retiré"&&norm(x[0])==norm(want));if(w<0){toast("Choisis un animal du jeu dans la liste.");return}view="Mes annonces";await act(()=>jouer("troc",{a:num(c),veut:w}))})}
 // ---------- vente automatique des doublons : le serveur s'en charge, même jeu fermé ----------
 let autoReady=true,autoInfo=null;
 const AR=[0,1,2],auto=()=>S.auto?.v===2?S.auto:{v:2,on:false,rar:[],price:[],keep:"",h:"",cote:false,pens:false};
@@ -1071,15 +1043,25 @@ ${aOpen?`<p class="cnt">Une vente par heure au maximum, quand l’animal manque 
 <p id="acount"><b>${aCount()}</b></p><p id="amsg">${esc(aMsg)}</p><button class="big" data-do="autosave">${on?"💾 Enregistrer les changements":"▶ Activer la vente auto"}</button>${on?`<button class="big alt" data-do="autostop">⏸ Arrêter la vente auto</button>`:""}<p class="cnt">Jamais d’épiques, de légendaires, de favoris ni de cartes placées en enclos. Chaque mise en vente coûte 1 % du prix.</p>`:""}</div>`}
 const drawAuto=()=>{const b=$("autobox");if(b)b.innerHTML=autoBox()};
 async function autoSave(){const a=aDraft(),bad=!a.rar.some(Boolean)?"Coche au moins une rareté.":AR.some(i=>a.rar[i]&&!(a.price[i]>0))?"Écris un prix pour chaque rareté cochée.":!a.keep?"Choisis le nombre d’exemplaires à garder.":!a.h?"Choisis la durée des ventes.":"";
-if(bad){aMsg="⚠️ "+bad;return drawAuto()}S.auto={v:2,on:true,rar:AR.map(i=>!!a.rar[i]),price:AR.map(i=>a.price[i]||0),keep:a.keep,h:a.h,cote:!!a.cote,pens:!!a.pens};ad=null;aMsg="";aOpen=false;save();note="✅ Vente auto activée.";show();await sync();autoStatus()}
-async function autoStop(){S.auto={...auto(),on:false};ad=null;aMsg="";save();note="Vente auto arrêtée.";show();await sync()}
+if(bad){aMsg="⚠️ "+bad;return drawAuto()}const cfg={v:2,on:true,rar:AR.map(i=>!!a.rar[i]),price:AR.map(i=>a.price[i]||0),keep:a.keep,h:a.h,cote:!!a.cote,pens:!!a.pens};ad=null;aMsg="";aOpen=false;note="✅ Vente auto activée.";await agir("auto",{auto:cfg});autoStatus()}
+async function autoStop(){const cfg={...auto(),on:false};ad=null;aMsg="";note="Vente auto arrêtée.";await agir("auto",{auto:cfg})}
+// ---------- chaque action demande au serveur ----------
+async function sachet(t,prix,g){if(busy||locked||(prix?S.coins<prix:S.packs<1))return;busy=true;$("msg").textContent="Ouverture du sachet…";
+try{const r=await jouer("sachet",{t,g}),cards=r.cartes.map(i=>make(BASE[i],i)),nv=new Set(r.neuf);last=cards;reveal(cards);NEW=new Set(cards.filter(c=>nv.delete(num(c))));$("msg").textContent=""}
+catch(e){$("msg").textContent=offline(e)?"Pas de connexion : ton sachet est conservé.":explain(e);if(!C||offline(e))souci(e)}busy=false;show()}
+open_=paid=>sachet(paid?"classique":"gratuit",paid?1000:0);buyPack=g=>sachet("cat",3000,G[g]);premium=k=>S.pd?.[k]?toast("Ce sachet revient demain."):sachet(k,PREM[k][1]);worldPack=()=>{};
+claim=async()=>{const r=await agir("coffre");if(r?.gain)toast(`+${nf(r.gain)} pièces`)};gift=()=>agir("cadeau");mission=i=>agir("mission",{n:i});reward=i=>agir("trophee",{n:i});buy=n=>agir("emplacement",{n});
+choose=async(n,i)=>{const c=S.own[i];$("dlg").close();if(c)await agir("placer",{n,a:num(c)})};place=(n,i)=>agir("placer",{n,a:i===""?null:num(S.own[i])});stack=()=>{};autoStack=()=>{};
+toggleFav=id=>agir("favori",{a:+String(id).slice(1)});
+sell=async i=>{const c=S.own[i];if(!c)return;if(isFav(c)){alert("Cette carte est dans tes favoris. Retire-la des favoris avant de la vendre.");return}if(!confirm(`Revendre « ${c.n} » au jeu pour ${resale(c)} pièces ?\n\nTu gagneras souvent plus aux enchères : sa valeur est d’environ ${value(c)} pièces.`))return;last=[];$("dlg").close();await agir("vendre",{a:num(c)})};
+sellExtras=async()=>{const l=extras(),t=l.reduce((a,c)=>a+resale(c),0);if(!l.length||!confirm(`Revendre au jeu ${l.length} carte(s) en trop pour ${t} pièces ?`))return;const r=await agir("surplus");if(r)toast(`${r.n} carte(s) revendue(s) : +${nf(r.gain)} pièces`)};
 const actions={finder:()=>goTrades(),auto:()=>{aOpen=!aOpen;aMsg="";drawAuto()},autosave:autoSave,autostop:autoStop,pickme:k=>{sf={k,price:"",h:24};draw_market()},unpick:()=>{sf=null;draw_market()},more:()=>{vmax+=60;draw_market()},sellgo:sellGo,offer:()=>pick("Quelle carte donner ?",offerForm),
 panel:()=>{open=!open;$("market").querySelector(".fpan").hidden=!open;$("fbtn").textContent=fLabel()},
 reset:()=>{F={...F0,rar:[]};q="";keepF();const m=$("mq");if(m)m.blur();show()},
 bid:k=>{const x=find(k);if(!x){note="Cette enchère est terminée.";return draw_market()}const m=minBid(x),d=$("dlg");d.innerHTML=`<h2>${name(x)}</h2><p>Ta mise (au moins ${nf(m)})</p><input id="bv" type="number" inputmode="numeric" min="${m}" value="${m}"><p><small>Tu as ${nf(S.coins)} pièces. Elles te reviennent si quelqu’un te dépasse.</small></p><button id="go">Miser</button> <button class="alt" onclick="dlg.close()">Annuler</button>`;if(!d.open)d.showModal();
-press(d,"go",async()=>{const v=Math.floor(+d.querySelector("#bv").value);if(!(v>=m)||v>S.coins){note=v>S.coins?"Pas assez de pièces.":"Mise trop basse.";d.close();return draw_market()}await act(t=>rpc(x.h?"house_bid":"place_bid",t,{p_id:+x.id,p_amount:v}),()=>S.coins-=v)})},
-unsell:id=>act(t=>rpc("cancel_listing",t,{p_id:+id})),unoffer:id=>act(t=>rpc("cancel_offer",t,{p_id:+id})),
-accept:id=>{const o=offers.find(x=>x.id==id),have=mine(o.want),got=clean(o.card);if(have&&confirm(`Donner ${have[0].n} et recevoir ${got.n} ?`))return act(t=>rpc("accept_offer",t,{p_id:+id,p_card:payload(have[0])}),()=>takeCard(have[0]))}};
+press(d,"go",async()=>{const v=Math.floor(+d.querySelector("#bv").value);if(!(v>=m)||v>S.coins){note=v>S.coins?"Pas assez de pièces.":"Mise trop basse.";d.close();return draw_market()}await act(()=>jouer(x.h?"miser_maison":"miser",{id:+x.id,mise:v}))})},
+unsell:id=>act(()=>jouer("annuler_vente",{id:+id})),unoffer:id=>act(()=>jouer("annuler_troc",{id:+id})),
+accept:id=>{const o=offers.find(x=>x.id==id),have=mine(o.want),got=clean(o.card);if(have&&confirm(`Donner ${have[0].n} et recevoir ${got.n} ?`))return act(()=>jouer("accepter",{id:+id}))}};
 function see(k){const x=find(k);if(!x)return;const d=$("dlg"),one=x.kind!="varie";
 d.innerHTML=`<h2>${name(x)}</h2>${one?`${im(x.c)?`<img src="${esc(im(x.c))}" alt="">`:""}<p>${R[x.c.r][0]} · ${esc(x.c.g)}</p>`:`<div class="picks">${x.cs.map(c=>`<div class="lot r${c.r}">${pic(c)}<div><b>${esc(c.n)}</b><small>${R[c.r][0]} · +${nf(daily(c))} / jour${has(c.id)?" · tu l’as déjà":""}</small></div></div>`).join("")}</div>`}
 <table>${[["Vendeur",esc(x.who)],[x.bid==null?"Prix de départ":"Mise actuelle",nf(x.bid??x.price)],...(x.bid!=null?[["En tête",x.lead?"Toi":esc(x.top||"?")]]:[]),["Prochaine mise",nf(minBid(x))],["Fin",left(x.ends)],["Revenu par jour","+"+nf(rev(x))],...(one?[["Cote",cote(x.c)?nf(cote(x.c)):"pas encore de vente"],["Tu en as",S.own.filter(c=>c.id==x.c.id).length]]:[]),...(one&&ROLE(x.qty)?[["Rôle possible",ROLE(x.qty)]]:[])].map(a=>`<tr><td>${a[0]}</td><td>${a[1]}</td></tr>`).join("")}</table><button class="alt" onclick="dlg.close()">Fermer</button>`;if(!d.open)d.showModal()}
@@ -1112,8 +1094,8 @@ function drawWorld(){const w=$("world");if(w&&tab==4&&carnetView==="stats")w.inn
 setInterval(()=>ping(tab==4&&carnetView==="stats"),60000);setTimeout(()=>ping(),4000);
 const before=show;show=function(){if(tab==3&&document.activeElement?.matches?.("#market input,#market select"))return;before();if(tab==3){$("view").innerHTML=market();fetchMarket();if(!autoInfo)autoStatus()}if(tab==4&&!$("view").querySelector("#cloudbtn"))$("view").insertAdjacentHTML("afterbegin",`<button id="cloudbtn" onclick="cloudPanel()">☁️ Mon compte</button> <button id="invbtn" onclick="invite()">🎁 Parrainer un ami</button>`);if(tab==4&&carnetView==="stats"&&!$("view").querySelector("#world")){const w=document.createElement("div");w.id="world";$("view").querySelector(".subtabs")?.after(w);drawWorld();if(Date.now()-wAt>15000)ping(true)}};
 enter();
-setInterval(()=>{if(document.hidden||locked||$("dlg").open)return;sync().then(ok=>{if(ok)collect()});if(tab==3)fetchMarket()},10000);
-document.addEventListener("visibilitychange",()=>{if(document.hidden)sync();else if(locked)enter();else sync(true).then(()=>{collect();if(tab==3)fetchMarket(true)})});
+setInterval(()=>{if(document.hidden||locked||$("dlg").open)return;sync();if(tab==3)fetchMarket()},20000);
+document.addEventListener("visibilitychange",()=>{if(document.hidden)return;if(locked)enter();else sync().then(()=>{if(tab==3)fetchMarket(true)})});
 restoreFile=()=>{};
 show();
 // ---------- vote pour la prochaine catégorie ----------
@@ -1146,9 +1128,8 @@ setTimeout(()=>{fresh_=false},25000);
 const TUTO=[["Ouvre ton premier sachet","Il contient 5 cartes, et tu en gagnes un gratuit toutes les 10 minutes.","🎴 J’y vais",()=>{tab=1;sub[1]="Gratuit"},()=>S.opened>0,".egg,.sachet"],
 ["Place une carte dans un enclos","Chaque carte placée te rapporte des pièces, même quand tu ne joues pas.","🏕️ J’y vais",()=>{tab=0;sub[0]="Mon camp"},()=>S.own.some(c=>c.slot!=null),".rar"],
 ["Encaisse tes premières pièces","Pour t’aider, ton coffre est déjà un peu rempli.","🪙 J’y vais",()=>{tab=0;sub[0]="Mon camp"},()=>S.earned>0,"#cashbtn"]];
-const tuto=()=>{if(S.tuto===undefined)S.tuto=S.opened>0||S.own.length?9:0;return S.tuto};
+const tuto=()=>S.tuto??9;
 window.tutoGo=()=>{const t=TUTO[tuto()];if(!t)return;t[3]();show();const e=document.querySelector("#view "+t[5].split(",").join(",#view "));e?.scrollIntoView({block:"center",behavior:"smooth"})};
-function tutoStep(){let n=0;while(tuto()<3&&TUTO[S.tuto][4]()&&n++<3){S.tuto++;S.coins+=300;toast(`Étape ${S.tuto} réussie : +300 pièces`);if(S.tuto==2)S.last=Math.min(S.last||Date.now(),Date.now()-432e5);if(S.tuto==3)setTimeout(tutoEnd,600);save()}}
 function tutoEnd(){const d=$("dlg");if(d.open)return setTimeout(tutoEnd,1500);d.innerHTML=`<h2>🎓 Bravo, tu sais jouer !</h2><p class="mail">🦁 <b>Le Zoo</b> : toutes tes cartes et celles qu’il te manque.</p><p class="mail">🔨 <b>Enchères</b> : achète et vends des cartes aux autres joueurs.</p><p class="mail">🥉 <b>Rôles</b> : réunis 3, 5 ou 10 cartes du même animal pour gagner plus.</p><p class="mail">🧠 <b>Quiz</b> et 🗳️ <b>Vote</b> : ils t’attendent dans ton Camp.</p><button onclick="dlg.close()">C’est parti !</button>`;d.showModal()}
 const tutoBox=()=>{const t=TUTO[tuto()];return t?`<div class="tuto"><small>Guide · étape ${S.tuto+1} sur 3 · 300 pièces à gagner</small><b>${t[0]}</b><p>${t[1]}</p><button onclick="tutoGo()">${t[2]}</button></div>`:""};
 // ---------- récompenses de collection ----------
@@ -1156,23 +1137,15 @@ const CRATE=[50,100,250,600,2500];
 const cRows=g=>{S.cr=S.cr||{};const l=inGroup(g),own=new Set(S.own.map(c=>c.id));const T=[0,1,2,3,4].map(r=>{const a=l.filter(([x])=>x[1]==r),h=a.filter(([x,i])=>own.has("a"+i)).length,got=S.cr[g+"|"+r]||0;return{r,n:a.length,h,gain:(a.length-got)*CRATE[r],ok:a.length>got&&h==a.length,done:a.length>0&&got>=a.length}}).filter(t=>t.n);
 const n=l.length,h=T.reduce((t,x)=>t+x.h,0),got=S.cr[g+"|all"]||0;return{T,all:{n,h,gain:got?(n-got)*100:5000+n*50,ok:n>got&&h==n,done:got>=n}}};
 const cGroups=()=>[...new Set(BASE.map(x=>x[6]))].filter(g=>g!="retiré"),cReady=()=>{if(Date.now()-cReady.at<4000&&cReady.k==S.own.length+"|"+JSON.stringify(S.cr))return cReady.v;cReady.at=Date.now();cReady.v=cGroups().some(g=>{const c=cRows(g);return c.all.ok||c.T.some(t=>t.ok)});cReady.k=S.own.length+"|"+JSON.stringify(S.cr);return cReady.v};
-window.cClaim=(k,w)=>{const g=cGroups()[k],c=cRows(g),t=w=="all"?c.all:c.T.find(t=>t.r==+w);if(!t?.ok)return;S.cr[g+"|"+w]=t.n;S.coins+=t.gain;if(w=="all"&&!(S.badges=S.badges||[]).includes(g))S.badges.push(g);save();show();confetti();toast(`+${nf(t.gain)} pièces${w=="all"?" et le badge "+g:""}`)};
+window.cClaim=async(k,w)=>{const g=cGroups()[k],r=await agir("collection",{g,w:String(w)});if(!r)return;confetti();toast(`+${nf(r.gain)} pièces${w=="all"?" et le badge "+g:""}`)};
 const cLine=(k,w,name,t)=>`<div class="cl"><span>${name}</span><div class="vbar"><i style="width:${t.n?t.h/t.n*100:0}%"></i></div><small>${t.h} / ${t.n}</small>${t.done?`<em>✓ Reçu</em>`:`<button ${t.ok?"":"disabled"} onclick="cClaim(${k},'${w}')">${nf(t.gain)} 🪙</button>`}</div>`;
 collectionMilestones=()=>{const b=S.badges||[];return `<h2>Récompenses de collection</h2><p class="vnote">Trouve toutes les cartes d’une rareté pour gagner des pièces. Complète la catégorie entière pour son badge. Quand de nouveaux animaux arrivent, tu peux regagner des pièces.</p>${b.length?`<div class="bdg">${b.map(g=>`<span>${ICON[g]||"🏅"} ${esc(g)}</span>`).join("")}</div>`:""}${cGroups().map((g,k)=>{const c=cRows(g);return `<details class="tro cg" ${c.all.ok||c.T.some(t=>t.ok)?"open":""}><summary><b>${ICON[g]||"🐾"} ${esc(g)}</b><span>${c.all.h} / ${c.all.n}${c.all.ok||c.T.some(t=>t.ok)?" · 🎁":""}</span></summary>${c.T.map(t=>cLine(k,t.r,R[t.r][0],t)).join("")}${cLine(k,"all","🏅 Tout",c.all)}</details>`}).join("")}`};
 // ---------- quiz du jour ----------
-const FACTS=[[1, "La pieuvre a trois cœurs.", "Deux cœurs pour les branchies, un pour le reste du corps."], [1, "La girafe a sept vertèbres dans le cou, comme les humains.", "Elles sont juste beaucoup plus longues."], [0, "Le koala est un ours.", "C’est un marsupial, comme le kangourou."], [1, "L’ornithorynque pond des œufs.", "C’est l’un des très rares mammifères à le faire."], [0, "Les chauves-souris sont aveugles.", "Elles voient, et beaucoup se repèrent aussi grâce aux échos."], [1, "Le guépard est l’animal terrestre le plus rapide.", "Il peut dépasser 90 km/h sur une courte distance."], [0, "L’autruche cache sa tête dans le sable quand elle a peur.", "Elle se couche au sol ou s’enfuit en courant."], [1, "Le capybara est le plus gros rongeur du monde.", "Il peut peser plus de 50 kg."], [0, "Le dauphin est un poisson.", "C’est un mammifère : il respire de l’air et allaite ses petits."], [1, "Chaque zèbre a des rayures différentes.", "Un peu comme nos empreintes digitales."], [1, "Sous sa fourrure, l’ours polaire a la peau noire.", "Ses poils, eux, sont presque transparents."], [0, "Les manchots vivent au pôle Nord.", "Ils vivent surtout dans l’hémisphère sud."], [1, "La baleine bleue est le plus gros animal du monde.", "Elle peut dépasser 100 tonnes."], [1, "Les loutres de mer se tiennent parfois la patte en dormant.", "Cela les aide à ne pas être séparées par le courant."], [0, "Le caméléon change de couleur seulement pour se cacher.", "Il le fait aussi selon son humeur et la température."], [0, "Un éléphant adulte peut sauter.", "Il est trop lourd pour décoller ses quatre pattes."], [1, "Le dragon de Komodo est le plus grand lézard du monde.", "Il peut atteindre 3 mètres."], [1, "Chez l’hippocampe, c’est le mâle qui porte les bébés.", "Il les garde dans une poche sur son ventre."], [1, "Le tigre est le plus grand des félins.", "Il est en moyenne plus lourd que le lion."], [0, "Le lion vit toujours seul.", "Il vit le plus souvent en groupe."], [0, "L’araignée est un insecte.", "Elle a huit pattes, c’est un arachnide."], [1, "Le colibri peut voler en arrière.", "Il peut aussi rester sur place dans les airs."], [0, "La couleur rouge énerve le taureau.", "C’est le mouvement du tissu qui le fait réagir."], [0, "Le requin-baleine se nourrit surtout de gros mammifères.", "Il filtre surtout du plancton."], [1, "Le faucon pèlerin peut dépasser 300 km/h en piqué.", "C’est l’animal le plus rapide du monde."], [0, "Toucher un crapaud donne des verrues.", "Les verrues viennent d’un virus humain."], [1, "Le panda géant mange surtout du bambou.", "Il y passe plus de dix heures par jour."], [0, "Une tortue peut sortir de sa carapace.", "La carapace fait partie de son squelette."], [0, "Le squelette du requin est fait d’os.", "Il est fait de cartilage, plus souple et plus léger."], [1, "Le fennec est le plus petit renard du monde.", "Il pèse à peine plus d’un kilo."], [1, "Le flamant rose doit sa couleur à ce qu’il mange.", "Les petits naissent gris."], [0, "Le dromadaire garde de l’eau dans sa bosse.", "C’est une réserve de graisse."], [0, "Le mammouth laineux a croisé le tyrannosaure.", "Plus de 60 millions d’années les séparent."], [1, "Le mégalodon était un requin géant.", "Il a disparu il y a environ 3 millions d’années."], [1, "Le dodo vivait sur l’île Maurice.", "Il a disparu au 17e siècle."], [1, "Des humains ont connu le mammouth laineux.", "Ils l’ont chassé et dessiné dans des grottes."], [1, "Les oiseaux descendent de dinosaures.", "Ce sont les seuls dinosaures encore en vie."], [0, "Le poisson rouge oublie tout au bout de trois secondes.", "Il peut se souvenir de choses pendant des mois."], [1, "Le gorille est le plus gros des singes.", "Un grand mâle peut dépasser 180 kg."], [1, "Le suricate se dresse sur ses pattes pour surveiller les dangers.", "Les membres du groupe se relaient."], [0, "Le raton laveur est une sorte de rat.", "Il est bien plus proche des coatis."], [1, "Chez le renne, la femelle a aussi des bois.", "C’est une exception chez les cerfs."], [0, "Le diable de Tasmanie vit en Afrique.", "Il vit en Australie, surtout sur l’île de Tasmanie."], [1, "L’okapi est un cousin de la girafe.", "Malgré ses rayures, il n’est pas proche du zèbre."], [0, "Le porc-épic peut lancer ses piquants.", "Ils se détachent seulement quand on les touche."], [1, "Les dents du castor sont orange.", "C’est le fer de leur émail qui leur donne cette couleur."], [0, "La taupe n’a pas d’yeux.", "Elle en a, mais ils sont minuscules."], [1, "L’hippopotame est un proche cousin des baleines.", "Ils ont un ancêtre commun."]];
-const qDay=()=>new Date().toLocaleDateString("fr-CA"),qz=()=>{const d=qDay();if(S.qz?.d!=d)S.qz={d,i:0,ok:0};return S.qz};
-function qList(d){let h=2166136261;for(const c of d)h=Math.imul(h^c.charCodeAt(0),16777619);const rn=n=>{h=Math.imul(h^h>>>15,2246822507)+0x6D2B79F5|0;return (h>>>0)%n},mix=l=>{for(let i=l.length-1;i>0;i--){const j=rn(i+1);[l[i],l[j]]=[l[j],l[i]]}return l};
-const kg=t=>{const m=String(t).match(/([\d,.]+)\s*(kg|g|t)\b/);return m?parseFloat(m[1].replace(",","."))*({kg:1,g:.001,t:1000}[m[2]]):0};
-const act=BASE.filter(x=>x[6]!="retiré"&&ARTN.has(x[0])),x=act[rn(act.length)],same=mix(act.filter(y=>y[6]==x[6]&&y!=x)).slice(0,3);
-const q1={t:"Quel est cet animal ?",img:x[0],o:mix([x[0],...same.map(y=>y[0])]),a:x[0],e:`C’est bien : ${x[0]}.`};
-let w=null;for(let k=0;k<200&&!w;k++){const l=mix(act.filter(y=>kg(y[2])>0)).slice(0,3).sort((a,b)=>kg(b[2])-kg(a[2]));if(kg(l[0][2])>=3*kg(l[1][2]))w=l}
-const q2={t:"Quel animal est le plus lourd ?",o:mix(w.map(y=>y[0])),a:w[0][0],e:w.map(y=>`${y[0]} : environ ${y[2]}`).join(" · ")};
-const day=Math.floor(Date.parse(d)/864e5),f=FACTS[(day*7)%FACTS.length];return[q1,q2,{t:f[1],o:["Vrai","Faux"],a:f[0]?"Vrai":"Faux",e:f[2]}]}
-window.quizGo=()=>{const z=qz(),d=$("dlg");if(z.i>2)return;const q=qList(z.d)[z.i];d.innerHTML=`<h2>🧠 Quiz du jour</h2><p><small>Question ${z.i+1} sur 3 · 100 pièces par bonne réponse</small></p>${q.img?`<img class="qimg" src="${ART[q.img]||""}" alt="Animal à reconnaître">`:""}<h3>${esc(q.t)}</h3><div class="qo">${q.o.map((o,k)=>`<button data-q="${k}">${esc(o)}</button>`).join("")}</div><p id="qe"></p>`;if(!d.open)d.showModal();
-d.querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>{const good=q.o[b.dataset.q]==q.a;z.i++;if(good){z.ok++;S.coins+=100}const end=z.i>2,bonus=end&&z.ok==3;if(bonus)S.coins+=200;S.qz=z;save();
-d.querySelectorAll("[data-q]").forEach(x=>{x.disabled=true;if(q.o[x.dataset.q]==q.a)x.classList.add("good");else if(x==b)x.classList.add("bad")});
-$("qe").innerHTML=`<b>${good?"✅ Bonne réponse, +100 pièces !":"❌ Raté."}</b><br>${esc(q.e)}<br>${end?`<b>${z.ok} / 3${bonus?" : sans faute, +200 pièces en plus !":""}</b><br>Prochain quiz demain.<br><button onclick="dlg.close()">Fermer</button>`:`<button onclick="quizGo()">Question suivante</button>`}`;show();$("qe").scrollIntoView?.({block:"nearest"})})};
+const qz=()=>S.qz||{i:3,ok:0};
+window.quizGo=()=>{const z=qz(),d=$("dlg");if(z.i>2)return;const q=z.q;if(!q)return;d.innerHTML=`<h2>🧠 Quiz du jour</h2><p><small>Question ${z.i+1} sur 3 · 100 pièces par bonne réponse</small></p>${q.img?`<img class="qimg" src="${ART[BASE[q.img]?.[0]]||""}" alt="Animal à reconnaître">`:""}<h3>${esc(q.t)}</h3><div class="qo">${q.o.map((o,k)=>`<button data-q="${k}">${esc(o)}</button>`).join("")}</div><p id="qe"></p>`;if(!d.open)d.showModal();
+d.querySelectorAll("[data-q]").forEach(b=>b.onclick=async()=>{const bs=[...d.querySelectorAll("[data-q]")];bs.forEach(x=>x.disabled=true);let r;try{r=await jouer("quiz",{i:z.i,n:+b.dataset.q})}catch(e){souci(e);if(d.open)d.close();return}
+bs.forEach(x=>{if(+x.dataset.q==r.rep)x.classList.add("good");else if(x==b)x.classList.add("bad")});
+$("qe").innerHTML=`<b>${r.bon?"✅ Bonne réponse, +100 pièces !":"❌ Raté."}</b><br>${esc(r.e)}<br>${r.fin?`<b>${r.ok} / 3${r.ok==3?" : sans faute, +200 pièces en plus !":""}</b><br>Prochain quiz demain.<br><button onclick="dlg.close()">Fermer</button>`:`<button onclick="quizGo()">Question suivante</button>`}`;show();$("qe").scrollIntoView?.({block:"nearest"})})};
 const quizBanner=()=>{const z=qz();return z.i>2?"":`<button class="vban" onclick="quizGo()">🧠 <b>Quiz du jour</b> · jusqu’à 500 pièces</button>`};
 // ---------- une légendaire ! ----------
 function legShow(c,then){const e=document.createElement("div");e.className="legin";e.innerHTML=`<div class="rays"></div><p class="l1">Quelque chose de très rare approche…</p><img src="${esc(im(c))}" alt=""><div class="l2"><span>★★★★★</span><b>${esc(c.n)}</b><small>CARTE LÉGENDAIRE</small><em>Touche l’écran pour continuer</em></div>`;let ok=false;const go=()=>{if(!ok)return;e.remove();then?.()};e.onclick=go;$("dlg").append(e);
@@ -1202,8 +1175,7 @@ const live=i=>BASE[i]&&BASE[i][6]!="retiré",byR=(a,b)=>BASE[b][1]-BASE[a][1]||B
 const tile2=(i,extra,attr)=>`<button class="tc r${BASE[i][1]} ${extra}" ${attr}><img src="${ART[BASE[i][0]]||""}" alt="" loading="lazy"><span>${esc(BASE[i][0])}</span></button>`;
 window.pSel=(k,i)=>{P[k]=P[k]===i?"":i;show()};
 window.pOffer=async()=>{const c=S.own.find(c=>c.id=="a"+P.w&&c.slot==null),want=BASE[P.g]?.[0],who=P.prof?.pseudo;if(!c||!want||!who)return;const n=c.n;if(!confirm(`Proposer ton ${n} contre son ${want} ?`))return;
-await act(t=>rpc("create_offer",t,{p_card:payload(c),p_want:want}),()=>takeCard(c));if(!/^C’est fait/.test(note)){toast(note);return}
-try{await pCall("trade_ping",{p_pseudo:who,p_give:n,p_want:want});toast("Offre publiée, "+who+" est prévenu.")}catch(e){toast("Offre publiée, mais le joueur n’a pas pu être prévenu.")}P.g=P.w="";show()};
+if(await agir("troc",{a:P.w,veut:P.g,pour:who})){toast("Offre publiée, "+who+" est prévenu.");P.g=P.w="";show()}};
 function profView(){const p=P.prof,id=Object.keys(p.cartes).map(k=>+k.slice(1)).filter(live),own=new Map();S.own.forEach(c=>own.set(c.id,[(own.get(c.id)?.[0]||0)+1,(own.get(c.id)?.[1]||0)+(c.slot==null?1:0)]));
 const gives=id.filter(i=>p.cartes["a"+i][0]>1&&p.cartes["a"+i][1]>0&&!own.has("a"+i)).sort(byR),has2=new Set(id),wants=[...own].filter(([k,[q,l]])=>/^a\d+$/.test(k)&&q>1&&l>0&&live(+k.slice(1))&&!has2.has(+k.slice(1))).map(([k])=>+k.slice(1)).sort(byR);
 const top=id.slice().sort(byR).slice(0,6),bad=p.badges.filter(b=>cGroups().includes(b)||ICON[b]);
@@ -1217,12 +1189,9 @@ ${b.avant?.length?`<h3>Podium de la semaine dernière</h3>${b.avant.map((x,k)=>`
 const matchView=()=>`<h3>Échanges possibles</h3><p class="vnote">Ces joueurs ont en double des cartes qu’il te manque, et tu as en double des cartes qu’il leur manque.</p>${!P.match?"<p>Recherche…</p>":P.match.map(m=>`<div class="pr"><i>🔄</i>${pName(m.pseudo)}<small>${m.donne} pour toi<br>${m.veut} pour lui</small></div>`).join("")||"<p>Aucun échange possible pour l’instant. Reviens quand tu auras plus de doubles, ou quand il y aura plus de joueurs.</p>"}`;
 const searchView=()=>`<h3>Chercher un joueur</h3><div class="psr"><input id="pq" type="search" placeholder="Pseudo" maxlength="20" value="${esc(P.q||"")}" onkeydown="if(event.key=='Enter')pSearch()"><button onclick="pSearch()">Chercher</button></div>${P.list?P.list.map(n=>`<div class="pr"><i>👤</i>${pName(n)}</div>`).join("")||"<p>Aucun joueur trouvé.</p>":""}`;
 const joueurs=()=>{if(P.prof)return (P.err?`<p>${esc(P.err)}</p>`:"")+profView();pLoad();return `<div class="chips">${[["semaine","🏆 Semaine"],["trocs","🔄 Échanges"],["chercher","🔍 Chercher"]].map(([v,t])=>`<button class="${P.v==v?"on":""}" onclick="pView('${v}')">${t}</button>`).join("")}</div>${P.err?`<p>${esc(P.err)}</p>`:P.v=="semaine"?boardView():P.v=="trocs"?matchView():searchView()}`};
-// messages des autres joueurs : offre de troc reçue
-let mailOk=true;async function mail(){if(!C||locked||!mailOk||document.hidden)return;try{const l=await pCall("mail_take");if(l?.length)announce(l.map(m=>`🤝 ${m.de} te propose ${m.donne} contre ${m.veut}. Regarde dans Troc.`))}catch(e){if(missing(e))mailOk=false}}
-setTimeout(mail,6000);setInterval(mail,60000);
 document.head.insertAdjacentHTML("beforeend",`<style>.pr{display:flex;align-items:center;gap:10px;background:#0d2a57;border:2px solid #2b5797;border-radius:16px;padding:6px 12px;margin:8px 0;min-height:56px}.pr.on{border-color:#ffd35a}.pr i{font-style:normal;font-weight:900;width:34px;text-align:center;font-size:20px}.pr>span{flex:1;text-align:left;font-weight:800}.pr small{text-align:right}.pn{flex:1;min-width:0;text-align:left!important;background:none!important;box-shadow:none!important;border:0!important;margin:0!important;padding:10px 0!important;text-decoration:underline;text-underline-offset:4px;overflow-wrap:anywhere;font-size:17px!important}.tcs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.tc{padding:0 0 6px!important;margin:0!important;border:3px solid var(--rc)!important;border-radius:14px!important;background:#0b1f47!important;box-shadow:none!important;overflow:hidden;opacity:1!important;color:#fff!important}.tc img{display:block;width:100%;aspect-ratio:1;object-fit:cover}.tc span{display:block;font-size:12.5px;line-height:1.15;padding:5px 3px 0;overflow-wrap:anywhere}.tc.on{outline:4px solid #ffd35a;outline-offset:1px}.psr{display:flex;gap:8px}.psr input{flex:1;min-width:0;padding:11px;border-radius:12px;border:1px solid #6fd3ff;background:#061a35;color:#fff;font-size:16px}.psr button{margin:0!important}</style>`);
 const ob=badges;badges=function(){ob();const b=$("nav").children?.[4];if(b&&cReady())b.classList.add("dot")};
-const vc=show;show=function(){tutoStep();vc();const v=$("view");if(tab==0&&sub[0]=="Mon camp")v.querySelector(".chips")?.insertAdjacentHTML("afterend",quizBanner());v.insertAdjacentHTML("afterbegin",tutoBox());timer()};
+const vc=show;show=function(){vc();const v=$("view");if(tab==0&&sub[0]=="Mon camp")v.querySelector(".chips")?.insertAdjacentHTML("afterend",quizBanner());v.insertAdjacentHTML("afterbegin",tutoBox());timer()};
 })();
 </script>
 </body></html>
