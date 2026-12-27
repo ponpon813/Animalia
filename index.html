@@ -161,7 +161,7 @@ const isNew=c=>NEW.has(c)?'<div class="new">✨ NOUVELLE CARTE</div>':'<div clas
 </script>
 <script>
 const $=id=>document.getElementById(id),API="https://api.inaturalist.org/v1/";
-const R=[["Commun","#8a9a94",10,52,1,150],["Peu commun","#3f9e5a",18,30,151,500],["Rare","#3b82c4",30,14,501,1500],["Épique","#0f9d8a",80,3,1501,5000],["Légendaire","#d99a12",250,1,5001,10000]];
+const R=[["Commun","#8a9a94",10,62,1,150],["Peu commun","#3f9e5a",18,27,151,500],["Rare","#3b82c4",30,9.5,501,1500],["Épique","#0f9d8a",80,1.3,1501,5000],["Légendaire","#d99a12",250,.2,5001,10000]];
 const G={3:"Oiseaux",40151:"Mammifère",26036:"Reptiles",20978:"Amphibien",47178:"Poisson",47158:"Insecte",chien:"Chiens",chat:"Chat",47115:"Mollusque",1:"Animal"};
 const K="bestiaireMonde1",WAIT=6e5;
 let S={coins:5000,own:[],packs:10,t:Date.now(),day:"",sale:null},tab=0,last=[],busy=false,totals={};
@@ -371,7 +371,7 @@ function profile(){
  if(carnetView==="save") content=`<h3>Sauvegarde de ta collection</h3><p class="muted">Exporte régulièrement ta progression pour la conserver ou la transférer sur un autre appareil.</p><button onclick="backup()">⬇ Exporter ma sauvegarde</button><label class="filelabel">Restaurer une sauvegarde JSON <input type="file" accept="application/json,.json" onchange="restoreFile(this)"></label>`;
  return `<h2>Carnet du ranger</h2>${nav}${content}`;
 }
-function gameStats(){const row=(a,b)=>`<tr><td>${a}</td><td>${b}</td></tr>`;return `<h2>Statistiques du jeu</h2><table>${row("Collection",stat())}${row("Paquet gratuit","toutes les 10 min, 10 en réserve")}${row("Revenu actuel",income()+" par jour")}${row("Emplacements débloqués",(S.slots||[0,1,3]).length+" / 15")}${R.map(r=>row(r[0],`${r[3]} % de chance, revenu selon la rareté de l’espèce`)).join("")}</table>`}
+function gameStats(){const row=(a,b)=>`<tr><td>${a}</td><td>${b}</td></tr>`;return `<h2>Statistiques du jeu</h2><table>${row("Collection",stat())}${row("Paquet gratuit","toutes les 10 min, 10 en réserve")}${row("Revenu actuel",income()+" par jour")}${row("Emplacements débloqués",(S.slots||[0,1,3]).length+" / 15")}${R.map(r=>row(r[0],`${r[3].toLocaleString("fr")} % de chance, revenu selon la rareté de l’espèce`)).join("")}</table>`}
 function zooGlobe(){const br=S.own.filter(c=>c.ll).map(c=>c.ll),ids=[...new Set(S.own.filter(c=>typeof c.id=="number").map(c=>c.id))].slice(-30);globe(br,"gz");
 if(ids.length)get(`observations?taxon_id=${ids.join(",")}&quality_grade=research&geo=true&per_page=100`).then(o=>{if(tab==2)globe(br.concat(o.results.filter(x=>x.geojson).map(x=>x.geojson.coordinates)),"gz")}).catch(()=>{})}
 async function buyPack(g){if(busy||S.coins<3000)return;busy=true;$("msg").textContent="Ouverture du paquet…";
@@ -390,11 +390,11 @@ function day(){const d=new Date().toDateString();if(!S.md||S.md.d!=d){S.md={d,b:
 function mission(i){const m=day();if(m.got.includes(i)||(S[MIS[i][1]]||0)-m.b[i]<MIS[i][2])return;m.got.push(i);S.coins+=500;save();show()}
 const missions=()=>{const m=day();return `<div class="tro"><b>Missions du jour (500 pièces chacune)</b>${MIS.map((x,i)=>{const v=Math.min(x[2],(S[x[1]]||0)-m.b[i]),g=m.got.includes(i);return `<p>${x[0]} : ${v}/${x[2]} <button onclick="mission(${i})" ${g||v<x[2]?"disabled":""}>${g?"Reçu":"Récupérer"}</button></p>`}).join("")}</div>`};
 function welcome(){if(S.seen)return;S.seen=1;save();const d=$("dlg");d.innerHTML=`<h2>Bienvenue dans Animalia</h2><p>🧭 <b>Safari</b> : un paquet gratuit toutes les 10 minutes.</p><p>🏕️ <b>Camp</b> : place des cartes dans tes enclos pour gagner des pièces chaque heure.</p><p>🥉 <b>Rôles</b> : empile 3, 5 ou 10 cartes du même animal.</p><button onclick="dlg.close()">C’est parti</button>`;d.showModal()}
-const PREM={rare:["Sachet Rare",8000,[61.95,27.62,7.27,2.68,.48]],epic:["Sachet Épique",20000,[40,32,18,8.5,1.5]]};
+const PREM={rare:["Sachet Rare",8000,[45,30,20,4.4,.6]],epic:["Sachet Épique",20000,[40,32,18,8.5,1.5]]};
 const left=k=>{const d=new Date().toDateString();if(!S.pd||S.pd.d!=d)S.pd={d,rare:0,epic:0};return 1-S.pd[k]};
 async function premium(k){const [n,p,o]=PREM[k];if(busy||S.coins<p||!left(k))return;busy=true;$("msg").textContent="Ouverture du sachet…";
 try{const cards=[];for(let i=0;i<5;i++){let x=Math.random()*100,r=0;while(r<4&&x>=o[r])x-=o[r++];cards.push(await draw(r))}S.coins-=p;left(k);S.pd[k]++;last=cards;S.own.push(...cards);S.opened=(S.opened||0)+1;$("msg").textContent="";save();reveal(cards)}catch(e){$("msg").textContent="Chargement impossible, tes pièces sont conservées."}busy=false;show()}
-const extraPacks=()=>`<h2>Sachets à meilleures chances</h2><div class="shop">${Object.entries(PREM).map(([k,[n,p,o]])=>`<button onclick="premium('${k}')" ${S.coins<p||!left(k)?"disabled":""}><b>${n}</b><br>${p.toLocaleString("fr")} 🪙<br><small>Légendaire : ${o[4]} % par carte<br>${left(k)?"1 disponible aujourd’hui":"Reviens demain"}</small></button>`).join("")}</div>`;
+const extraPacks=()=>`<h2>Sachets à meilleures chances</h2><div class="shop">${Object.entries(PREM).map(([k,[n,p,o]])=>`<button onclick="premium('${k}')" ${S.coins<p||!left(k)?"disabled":""}><b>${n}</b><br>${p.toLocaleString("fr")} 🪙<br><small>Légendaire : ${o[4].toLocaleString("fr")} % par carte<br>${left(k)?"1 disponible aujourd’hui":"Reviens demain"}</small></button>`).join("")}</div>`;
 function extras(){const seen={};return S.own.filter(c=>{seen[c.id]=(seen[c.id]||0)+1;return seen[c.id]>10&&c.slot==null&&!isFav(c)})}
 function sellExtras(){const l=extras(),t=l.reduce((a,c)=>a+resale(c),0);if(!l.length||!confirm(`Revendre au jeu ${l.length} carte(s) en trop pour ${t} pièces ?`))return;const gone=new Set(l);S.own=S.own.filter(c=>!gone.has(c));S.coins+=t;save();show()}
 const quickSell=()=>`<div class="tro"><b>Vente rapide</b><p>Revend au jeu ce qui dépasse 10 exemplaires, hors enclos et favoris : 5 à 100 pièces par carte.</p><button onclick="sellExtras()" ${extras().length?"":"disabled"}>Vendre ${extras().length} carte(s)</button></div>`;
@@ -756,7 +756,7 @@ for(const g of Object.keys(QUOTA)){if(!G[g])continue;try{await group(g)}catch(e)
 <script>
 (()=>{
 // tirage : la rareté d'abord (chances affichées dans le Carnet), puis la catégorie, puis une carte surtout nouvelle
-const NEWP=.9,recent=[],memo={};
+const NEWP=.3,recent=[],memo={};
 function cards(cat){const g=G[cat],b=inGroup(g),w=QUOTA[cat]&&WL[cat]||[],x=window.XG&&XG[g]?XG[g]().list:[],d=[];
 const k=[b.length,w.length,x.length,d.length].join();if(memo[cat]?.k===k)return memo[cat].t;
 const t=[[],[],[],[],[]],names=new Set(b.map(([e])=>norm(e[0])));
