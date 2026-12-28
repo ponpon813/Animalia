@@ -206,7 +206,7 @@ const BASE=[["Lapin de garenne",0,"2 kg","40 cm","prairies","E","Mammifère"],["
 const POP=[8.5,7,8,7.5,7.3,6.8,5.4,5.3,4.35,3.7,3.3,5,5.7,5.1,6.5,4.2,5.2,3.7,5.4,6.9,8.8,8.5,7.3,8.2,7.6,6.4,5.7,5.7,5.2,5.5,6,5.7,5.6,4.7,4,2.4,8.5,7,7,5.5,6.8,6,5,5.3,5.5,3.5,6,2.9,8.2,8,7,7,6.8,6,3,3.5,8.5,8.3,7.5,7,7.2,6,6.3,3.8,4.3,2.9,12,10,11.5,9,8.5,7.5,6,8,7,6,9,9,11,8,7.5,7,4.2,5.3,5,4.8];
 const tier=p=>p>=8?0:p>=6.5?1:p>=5.5?2:p>=4.5?3:4;
 BASE.forEach((x,i)=>x[1]=tier(POP[i]));
-const GAIN=[[100,150],[150,200],[200,300],[300,400],[600,800]],realDaily=c=>{const x=BASE[+c.id.slice(1)];if(!x)return 100;const [a,b]=GAIN[x[1]];let h=7;for(const l of x[0])h=(h*31+l.codePointAt(0))%100003;return a+Math.round((b-a)*(h%101)/100)};
+const GAIN=[[120,180],[180,240],[240,360],[360,480],[720,960]],realDaily=c=>{const x=BASE[+c.id.slice(1)];if(!x)return 100;const [a,b]=GAIN[x[1]];let h=7;for(const l of x[0])h=(h*31+l.codePointAt(0))%100003;return a+Math.round((b-a)*(h%101)/100)};
 const NOPOP=new Set();
 const popText=i=>{const p=POP[i];return p<3?"quelques centaines":p<4?"quelques milliers":p<5?"des dizaines de milliers":p<6?"des centaines de milliers":p<7?"des millions":p<9?"des dizaines à centaines de millions":"des milliards"};
 const POS={E:[10,50],A:[20,0],S:[95,30],N:[-100,45],L:[-60,-10],O:[140,-30],M:[-30,15],P:[0,-80]};
