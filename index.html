@@ -289,7 +289,7 @@ const gs=[...new Set((S.sales||[]).map(s=>s.c.g))].sort(),chk=(v,on,t)=>`<label>
 return `<input type="search" placeholder="Rechercher un animal" value="${esc(fq)}" oninput="fq=this.value;results()">${sel("fg",fg,[["","Toutes les catégories"],...gs.map(g=>[g,g])])}${sel("fr",fr,[["","Toutes les raretés"],...R.map((r,i)=>[i,r[0]])])}${sel("fp",fp,[["","Tous les prix"],[1000,"1000 pièces max"],[2000,"2000 pièces max"],[4000,"4000 pièces max"]])}${sel("fs",fs,[["","Trier"],["up","Prix croissant"],["down","Prix décroissant"],["az","Nom A à Z"]])}${chk("fn",fn,"Seulement les animaux que je n’ai pas")}${chk("fa",fa,"Seulement à ma portée")}<button onclick="newSale()">Nouvelles enchères</button><div class="g" id="res2"></div>`}
 let openR=0;
 function badges(){const b=$("nav").children||[],ready=TR.some(([n,f,p])=>{const t=p.findIndex((x,k)=>!(S.tr||[]).includes(n+k));return t>=0&&f()>=p[t]});
-[[0,S.gift!=new Date().toDateString()],[1,S.packs>0],[4,ready]].forEach(([i,on])=>{if(b[i]&&b[i].classList)b[i].classList.toggle("dot",on)})}
+[[1,S.packs>0||S.gift!=new Date().toDateString()],[4,ready]].forEach(([i,on])=>{if(b[i]&&b[i].classList)b[i].classList.toggle("dot",on)})}
 function timer(){refill();const s=Math.ceil((S.t+WAIT-Date.now())/1000);
 $("top").innerHTML=`<span class="coins">🪙 <b>${Math.floor(S.coins).toLocaleString("fr")}</b></span><span class="pk">🎴 ${S.packs} sachet(s)${S.packs<10?` · ${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`:""}</span>`;
 $("res").innerHTML=Array.from({length:10},(_,i)=>`<i class="${i<S.packs?"on":""}">🎁</i>`).join("");
@@ -1341,6 +1341,8 @@ draw();charge.then(()=>{t0=performance.now();go()})};
 const montrer=q=>{const d=$("dlg"),l=q[3].l;d.innerHTML=`<h2>📍 ${esc(q[2]||"Ici")}</h2><p>${l.length} animal${l.length>1?"x":""} de ta collection</p>`.replace("animalx","animaux")+`<div class="lg">${l.slice(0,60).map(e=>mini(e.c,e.i,e.q)).join("")}</div>${l.length>60?`<p>… et ${l.length-60} autres.</p>`:""}<button onclick="dlg.close()">Fermer</button>`;if(!d.open)d.showModal();d.scrollTop=0};
 zooGlobe=function(){const m=new Map();for(const e of owned()){const x=/^a\d/.test(e.c.id)?BASE[+e.c.id.slice(1)]:null;if(!x)continue;const p=lieu(x),k=p[0]+","+p[1];if(!m.has(k))m.set(k,[...p,{l:[]}]);m.get(k)[3].l.push(e)}
 globe([...m.values()].map(q=>{q[3].l.sort((a,b)=>b.c.r-a.c.r||a.c.n.localeCompare(b.c.n,"fr"));q[3].n=q[3].l.length;const nb={};q[3].l.forEach(e=>{const t=lieu(BASE[+e.c.id.slice(1)])[2];nb[t]=(nb[t]||0)+1});q[2]=Object.keys(nb).sort((a,b)=>nb[b]-nb[a])[0];q[3].c=q[3].l[0].c;return q}),"gz")};
+document.head.insertAdjacentHTML("beforeend",`<style>.chips button.dj{position:relative}.chips button.dj:after{content:"";position:absolute;top:3px;right:7px;width:10px;height:10px;border-radius:50%;background:#ff4d4d;border:2px solid #fff}</style>`);
+const dj0=show;show=function(){dj0();if(tab==1&&S.gift!=new Date().toDateString())[...$("view").querySelectorAll(".chips button")].find(b=>b.textContent=="Du jour")?.classList.add("dj")};
 })();
 </script>
 </body></html>
