@@ -1497,4 +1497,13 @@ body.marche h1.logo img.banner{width:96px!important}
 </style>`)})();
 })();
 </script>
+<script>
+(()=>{try{history.scrollRestoration="manual"}catch(e){}
+// la « page » = l'onglet du bas + les sous-onglets allumés ; un simple rafraîchissement ne fait pas bouger l'écran
+const page=()=>tab+"|"+[...document.querySelectorAll("#view>.chips:first-of-type .on,#view .cn4 .on,#view .sg .on")].map(b=>b.textContent.trim()).join("|")+(tab==4?carnetView:"");
+let la=page();const avant=show;show=function(){avant();const n=page();if(n!=la){la=n;scrollTo(0,0)}};
+const gp=window.goPage;window.goPage=n=>{gp(n);const e=document.querySelector(".cath");if(e)scrollTo(0,e.getBoundingClientRect().top+scrollY-10)};
+const pb=window.pBack;window.pBack=()=>{pb();scrollTo(0,0)};
+const sm=HTMLDialogElement.prototype.showModal;HTMLDialogElement.prototype.showModal=function(){sm.call(this);this.scrollTop=0}})();
+</script>
 </body></html>
