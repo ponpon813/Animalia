@@ -445,7 +445,7 @@ choose=function(n,i){const id=S.own[i].id;S.own.forEach(c=>{if(c.slot===n)delete
 const recap=()=>{const roles=assign(),l=Object.keys(roles).map(n=>[roles[n],S.own.find(c=>c.slot==n)]).filter(x=>x[1]).sort((a,b)=>b[0][1]-a[0][1]);
 return `<h3>Mes rôles actifs</h3><div class="recap">${l.map(([t,c])=>`<div><span><b>${esc(pun(c))}</b><em>${t[2]} · ${esc(c.n)}</em></span><strong>×${t[1].toLocaleString("fr")}</strong></div>`).join("")||"<p>Aucun rôle pour l’instant : réunis 3 cartes d’un même animal.</p>"}</div>`};
 const sub={1:"Gratuit",2:"Cartes",3:"Enchères"};
-const tabs2=l=>`<div class="chips">${l.map(x=>`<button class="${sub[tab]==x?"on":""}" onclick="sub[${tab}]='${x}';show()">${x}</button>`).join("")}</div>`;
+const tabs2=l=>`<div class="chips${l.length>3?" q4":""}">${l.map(x=>`<button class="${sub[tab]==x?"on":""}" onclick="sub[${tab}]='${x}';show()">${x}</button>`).join("")}</div>`;
 const packet=(t,info,fn,off,cls)=>`<div class="pk2 ${cls}"><div class="egg"><img src="${document.querySelector?.("h1.logo img.banner")?.src||""}" alt="Animalia"></div><b>${t}</b><small>${info}</small><button ${off?"disabled":""} onclick="${fn}">Ouvrir</button></div>`;
 function safari2(){let h=tabs2(["Gratuit","Boutique","Du jour"]);
 if(sub[1]=="Gratuit")h+=`<div class="shelf">${packet("Safari",S.packs+" prêt(s)","open_(false)",S.packs<1,"")}</div>`;
@@ -471,10 +471,10 @@ const sel=(k,o,cur,fn)=>`<select onchange="${fn}('${k}',this.value)">${o.map(([v
 function setF(k,v){F[k]=v;show()}
 if(!S.big){O().cols=2;S.big=1;save()}
 function setO(k,v){O()[k]=k=="cols"?+v:k=="hide"?v=="1":v;save();show()}
-function toolbar(){const groups=[...new Set([...BASE.map(x=>x[6]),"Chiens"])].filter(g=>g!="retiré"&&g!="Mollusque");
-let h=`<div class="chips"><button class="${panel=="f"?"on":""}" onclick="panel=panel=='f'?'':'f';show()">🔍 Filtrer</button><button class="${panel=="o"?"on":""}" onclick="panel=panel=='o'?'':'o';show()">⚙️ Options</button></div>`;
-if(panel=="f")h+=`<div class="tro"><input type="search" placeholder="Nom (puis valider)" value="${esc(F.q)}" onchange="setF('q',this.value)">${sel("g",[["","Toutes les catégories"],...groups.map(g=>[g,g])],F.g,"setF")}${sel("r",[["","Toutes les raretés"],...R.map((r,i)=>[i,r[0]])],F.r,"setF")}<button onclick="F.q=F.g=F.r='';show()">Effacer</button></div>`;
-if(panel=="o")h+=`<div class="tro">${sel("sort",[["r","Trier par rareté"],["a","Trier par nom"],["n","Trier par quantité"]],O().sort,"setO")}${sel("cols",[[2,"Grandes cartes (2 colonnes)"],[3,"Petites cartes (3 colonnes)"]],O().cols,"setO")}${sel("hide",[["0","Album : montrer les manquantes"],["1","Album : cacher les manquantes"]],O().hide?"1":"0","setO")}</div>`;
+function toolbar(cat){const groups=[...new Set([...BASE.map(x=>x[6]),"Chiens"])].filter(g=>g!="retiré"&&g!="Mollusque");
+let h=`<div class="chips"><button class="${panel=="f"?"on":""}" onclick="panel=panel=='f'?'':'f';show()">🔍 Filtrer</button><button class="${panel=="o"?"on":""}" onclick="panel=panel=='o'?'':'o';show()">⚙️ Options</button></div>`;if(cat)h="";
+if(panel=="f")h+=`<div class="tro"><input type="search" placeholder="Nom (puis valider)" value="${esc(F.q)}" onchange="setF('q',this.value)">${cat?"":sel("g",[["","Toutes les catégories"],...groups.map(g=>[g,g])],F.g,"setF")}${sel("r",[["","Toutes les raretés"],...R.map((r,i)=>[i,r[0]])],F.r,"setF")}<button onclick="F.q=F.g=F.r='';show()">Effacer</button></div>`;
+if(panel=="o")h+=`<div class="tro">${cat?"":sel("sort",[["r","Trier par rareté"],["a","Trier par nom"],["n","Trier par quantité"]],O().sort,"setO")}${sel("cols",[[2,"Grandes cartes (2 colonnes)"],[3,"Petites cartes (3 colonnes)"]],O().cols,"setO")}${sel("hide",[["0","Album : montrer les manquantes"],["1","Album : cacher les manquantes"]],O().hide?"1":"0","setO")}</div>`;
 return h}
 const grid2=h=>`<div class="mg" style="grid-template-columns:repeat(${O().cols},minmax(0,1fr))">${h}</div>`;
 function cartes(){const l=owned().filter(e=>sm(e.c.n)&&(!F.g||e.c.g==F.g)&&(F.r===""||e.c.r==F.r)),s=O().sort;
@@ -522,7 +522,7 @@ show();
 (()=>{
 const CATS=["Animaux terrestres", "Félins", "Animaux aquatiques", "Chiens", "Oiseaux", "Rongeurs", "Primates", "Animaux de la ferme", "Reptiles", "Dinosaures", "Animaux disparus"];
 let cg=CATS[0],pg=0,races={},busyR={},errR={};
-window.setCat=i=>{cg=CATS[i];pg=0;werr=false;show()};
+let catX=-1;window.setCat=i=>{cg=CATS[i];pg=0;werr=false;show()};
 window.goPage=p=>{pg=p;show()};
 window.races2=g=>{errR[g]=0;busyR[g]=1;loadBreeds(g).then(l=>races[g]=l).catch(()=>errR[g]=1).then(()=>{busyR[g]=0;show()})};
 // ---------- vérification des photos : lien du jeu + ?photos, n'ajoute aucune carte ----------
@@ -546,9 +546,10 @@ const found=l.filter(e=>own.has(e.id)).length;
 if(PM)l=l.map(e=>(S.fixed||{})[e.n]?{...e,img:S.fixed[e.n]}:e);
 let v=l.filter(e=>sm(e.n)&&(F.r===""||e.r==F.r&&(PM||own.has(e.id)))&&!(!PM&&O().hide&&!own.has(e.id))&&(!PM||!pf||(pf=="non"?!im(e):bad[e.n])));if(F.r!=="")note=`<p class="muted">Seules tes cartes trouvées s’affichent avec ce filtre : la rareté des autres reste secrète.</p>`;v.sort((a,b)=>a.n.localeCompare(b.n,"fr"));
 const max=Math.max(1,Math.ceil(v.length/60));pg=Math.min(pg,max-1);if(PM)shownList=v.slice(pg*60,pg*60+60);
-return (PM?photoBar():"")+`<div class="chips" style="flex-wrap:wrap">${CATS.map((c,i)=>`<button class="${c==cg?"on":""}" onclick="setCat(${i})">${c}</button>`).join("")}</div><h3>${cg} : ${PM?v.length+" photo(s)":found+" / "+l.length}</h3>${note}`+grid2(PM?shownList.map(photoCard).join("")||"<p>Rien ici.</p>":v.slice(pg*60,pg*60+60).map(e=>own.has(e.id)?mini(S.own[own.get(e.id)],own.get(e.id)):`<div class="mc nf"><img src="${esc(im(e))}" alt="" loading="lazy"><i class="lk" aria-hidden="true">🔒</i><b class="${e.n.split(" ").some(w=>w.length>11)?"lg":""}">${esc(e.n)}</b><small>Pas encore trouvé</small></div>`).join(""))+(max>1?`<button onclick="goPage(${(pg+max-1)%max})">◀</button> Page ${pg+1} / ${max} <button onclick="goPage(${(pg+1)%max})">▶</button>`:"")}
+const nb={},eu={};BASE.forEach((x,i)=>{if(x[6]=="retiré")return;nb[x[6]]=(nb[x[6]]||0)+1;if(own.has("a"+i))eu[x[6]]=(eu[x[6]]||0)+1});
+return (PM?photoBar():"")+`<div class="cats">${CATS.map((c,i)=>`<button class="${c==cg?"on":""}" ${c==cg?'aria-current="true"':""} onclick="setCat(${i})"><i>${ICON[c]||"🐾"}</i><b>${c}</b><small>${eu[c]||0} / ${nb[c]||0}</small></button>`).join("")}</div><div class="cath"><h3>${cg}${PM?" : "+v.length+" photo(s)":""}</h3><button class="${panel=="f"?"on":""}" aria-label="Filtrer" onclick="panel=panel=='f'?'':'f';show()">🔍</button><button class="${panel=="o"?"on":""}" aria-label="Options" onclick="panel=panel=='o'?'':'o';show()">⚙️</button></div>${toolbar(1)}${note}`+grid2(PM?shownList.map(photoCard).join("")||"<p>Rien ici.</p>":v.slice(pg*60,pg*60+60).map(e=>own.has(e.id)?mini(S.own[own.get(e.id)],own.get(e.id)):`<div class="mc nf"><img src="${esc(im(e))}" alt="" loading="lazy"><i class="lk" aria-hidden="true">🔒</i><b class="${e.n.split(" ").some(w=>w.length>11)?"lg":""}">${esc(e.n)}</b><small>Pas encore trouvé</small></div>`).join(""))+(max>1?`<button onclick="goPage(${(pg+max-1)%max})">◀</button> Page ${pg+1} / ${max} <button onclick="goPage(${(pg+1)%max})">▶</button>`:"")}
 const before=show;
-show=function(){if(sub[2]=="Album")sub[2]="Catalogue";before();if(tab==2&&sub[2]!="Globe"){$("view").innerHTML=tabs2(["Cartes","Catalogue","Brillantes","Globe"])+(sub[2]=="Brillantes"?window.brillantes?.()||"":toolbar()+(sub[2]=="Catalogue"?catalog():cartes()));timer()}};
+show=function(){if(sub[2]=="Album")sub[2]="Catalogue";before();if(tab==2&&sub[2]!="Globe"){$("view").innerHTML=tabs2(["Cartes","Catalogue","Brillantes","Globe"])+(sub[2]=="Brillantes"?window.brillantes?.()||"":(sub[2]=="Catalogue"?catalog():toolbar()+cartes()));const cz=document.querySelector(".cats");if(cz){if(catX<0){const o=cz.querySelector(".on");catX=o?Math.max(0,o.offsetLeft-cz.offsetLeft-120):0}cz.scrollLeft=catX;cz.onscroll=()=>catX=cz.scrollLeft}timer()}};
 })();
 show();
 </script>
@@ -1414,6 +1415,14 @@ document.head.insertAdjacentHTML("beforeend",`<style>
 .mc.nf>b{border-color:#5a6475!important;background:#2a2f39!important;color:#cdd3de!important}
 .mc.nf>small{color:#9aa3b2!important;justify-content:center!important;text-align:center;display:block}
 .mc.nf>.lk{position:absolute;right:12px;top:12px;width:38px;height:38px;border-radius:50%;background:#10182bd9;border:2px solid #ffffff33;font-size:17px;line-height:34px;text-align:center;font-style:normal;z-index:2;box-sizing:border-box}
+
+.chips.q4{flex-wrap:nowrap!important;gap:6px!important}.chips.q4 button{flex:1 1 auto;min-width:0;margin:0!important;padding:10px 6px!important;font-size:min(14.5px,3.75vw)!important;white-space:nowrap}
+.cats{display:flex;gap:4px;overflow-x:auto;overscroll-behavior-x:contain;margin:12px -8px 4px;padding:2px 8px 4px;scrollbar-width:none;-webkit-overflow-scrolling:touch}.cats::-webkit-scrollbar{display:none}
+.cats button{flex:0 0 80px;display:flex;flex-direction:column;align-items:center;gap:0;margin:0!important;padding:0!important;background:none!important;border:0!important;box-shadow:none!important;color:#bcd3f7!important;border-radius:12px}
+.cats i{display:grid;place-items:center;font-style:normal;font-size:28px;line-height:1;width:58px;height:58px;box-sizing:border-box;border-radius:50%;background:#1b3463;border:2px solid #35609f}
+.cats b{display:flex;align-items:center;justify-content:center;font-size:12.5px;line-height:1.1;height:2.3em;margin-top:4px;font-weight:700;text-align:center}.cats small{font-size:12px;font-weight:700;color:#8fb0de;margin-top:2px;white-space:nowrap}
+.cats .on{color:#fff!important}.cats .on i{background:linear-gradient(#5cc0ff,#1a6be0);border-color:#fff}.cats .on small{color:#ffd86b}
+.cath{display:flex;align-items:center;gap:8px;margin:6px 0 10px}.cath h3{flex:1;margin:0!important;text-align:left}.cath button{margin:0!important;width:44px;height:44px;padding:0!important;border-radius:50%!important;font-size:19px!important;background:#1b3463!important;border:2px solid #35609f!important;box-shadow:none!important;flex:none}.cath button.on{background:linear-gradient(#5cc0ff,#1a6be0)!important;border-color:#fff!important}
 </style>`)})();
 })();
 </script>
