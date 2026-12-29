@@ -651,11 +651,8 @@ const before=show;show=function(){merge();before()};save();show()})();
 (()=>{const open=reveal;reveal=function(cards){const have=new Set(S.own.filter(c=>!cards.includes(c)).map(c=>c.id));NEW=new Set(cards.filter(c=>{if(have.has(c.id))return false;have.add(c.id);return true}));open(cards)}})();
 </script>
 <script>
-(()=>{S.fixed=S.fixed||{};const apply=()=>{S.ph=S.ph||{};S.art=S.art||{};for(const [n,u] of Object.entries(S.fixed)){S.ph[n]=u;S.art[n]=u;S.own.forEach(c=>{if(c.n==n)c.img=u})}};
-const old=detail;detail=async function(c,i){await old(c,i);const d=$("dlg"),i0=d.querySelector?.("img");if(ART[c.n]&&i0)i0.src=ART[c.n];d.insertAdjacentHTML?.("beforeend",'<button class="alt" id="fixph">📷 Mauvaise photo ?</button><div id="choices" class="mg"></div>');const b=$("fixph");if(b)b.onclick=()=>pickPhoto(c)};
-window.pickPhoto=async c=>{const box=$("choices"),x=/^a\d/.test(c.id)&&BASE[+c.id.slice(1)];box.textContent="Recherche…";
-try{const q=(await json("https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrnamespace=6&gsrlimit=12&prop=imageinfo&iiprop=url&iiurlwidth=500&gsrsearch="+encodeURIComponent("filetype:bitmap "+(c.s||(x?wiki(x[0]):c.n))))).query;const l=Object.values(q.pages).map(p=>p.imageinfo[0].thumburl);box.innerHTML="";
-l.forEach(u=>{const im=document.createElement("img");im.src=u;im.style.cssText="width:100%;aspect-ratio:4/3;object-fit:contain";im.onclick=()=>{S.fixed[c.n]=u;apply();save();$("dlg").close();show()};box.append(im)})}catch(e){box.textContent="Aucune autre photo trouvée."}};
+(()=>{S.fixed={};const apply=()=>{S.ph=S.ph||{};S.art=S.art||{};for(const [n,u] of Object.entries(S.fixed)){S.ph[n]=u;S.art[n]=u;S.own.forEach(c=>{if(c.n==n)c.img=u})}};
+const old=detail;detail=async function(c,i){await old(c,i);const d=$("dlg"),i0=d.querySelector?.("img");if(ART[c.n]&&i0)i0.src=ART[c.n];};
 const before=show;show=function(){apply();before()};apply();show()})();
 </script>
 <script>
