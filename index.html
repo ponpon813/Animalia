@@ -174,7 +174,7 @@ const rnTab=()=>`<details class="rnt"><summary>Les noms par catégorie</summary>
 <script>
 let NEW=new Set();const RECENT=[];
 function fresh(l,id){const have=new Set(S.own.map(c=>c.id)),u=l.filter(e=>!have.has(id(e))&&!RECENT.includes(id(e))),from=u.length&&Math.random()<.75?u:l,e=from[Math.floor(Math.random()*from.length)];RECENT.push(id(e));if(RECENT.length>5)RECENT.shift();return e}
-const isNew=c=>(c.br?'<div class="new brn">✨ VERSION BRILLANTE ✨</div>':"")+(NEW.has(c)?'<div class="new">NOUVELLE CARTE</div>':'<div class="dup">Déjà au zoo</div>');
+const isNew=c=>(c.br?'<div class="new brn">✨ VERSION BRILLANTE ✨</div>':"")+(NEW.has(c)?'<div class="new">NOUVELLE ESPÈCE !</div>':'<div class="dup">Déjà au zoo</div>');
 </script>
 <script>
 const $=id=>document.getElementById(id),API="https://api.inaturalist.org/v1/";
